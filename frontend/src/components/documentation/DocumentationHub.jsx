@@ -558,37 +558,6 @@ export const DocumentationHub = ({ onBackToCollaboration }) => {
 
     return (
       <div style={{ maxWidth: '1280px', margin: '0 auto', width: '100%', fontFamily: '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif' }}>
-        {/* Breadcrumb Back with Circle Back Button */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
-          <button 
-            onClick={() => setSelectedProject(null)} 
-            style={{ 
-              width: '38px',
-              height: '38px',
-              borderRadius: '50%',
-              border: '1px solid #E2E8F0',
-              background: '#FFFFFF',
-              color: '#0F172A',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              flexShrink: 0,
-              boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
-              transition: 'all 0.15s ease'
-            }}
-            title="Back to All Projects"
-            onMouseEnter={e => e.currentTarget.style.background = '#F8FAFC'}
-            onMouseLeave={e => e.currentTarget.style.background = '#FFFFFF'}
-          >
-            <ArrowLeft size={18} strokeWidth={2.2} />
-          </button>
-          <div>
-            <div style={{ fontSize: '12px', color: '#64748B', fontWeight: 600 }}>All Projects</div>
-            <div style={{ fontSize: '18px', fontWeight: 800, color: '#0F172A' }}>{selectedProject.name}</div>
-          </div>
-        </div>
-
         {/* Project Header Banner */}
         <div style={{
           background: 'linear-gradient(135deg, #EEF2FF 0%, #F5F3FF 50%, #FAF5FF 100%)',
@@ -603,30 +572,67 @@ export const DocumentationHub = ({ onBackToCollaboration }) => {
           gap: '16px',
           boxShadow: '0 2px 8px rgba(85, 81, 255, 0.05)'
         }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
-              <div style={{
-                width: '42px',
-                height: '42px',
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flex: '1 1 360px', minWidth: 0 }}>
+            <button
+              type="button"
+              onClick={() => setSelectedProject(null)}
+              title="Back to All Projects"
+              aria-label="Back to All Projects"
+              style={{
+                width: '40px',
+                height: '40px',
                 borderRadius: '12px',
-                background: selectedProject.color || '#5551FF',
-                color: '#FFF',
-                display: 'flex',
+                background: '#FFFFFF',
+                border: '1px solid #C7D2FE',
+                color: '#4F46E5',
+                display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                fontWeight: 700,
-                fontSize: '17px',
-                boxShadow: '0 4px 10px rgba(0,0,0,0.1)'
-              }}>
-                {selectedProject.initial || 'P'}
+                cursor: 'pointer',
+                boxShadow: '0 2px 6px rgba(79, 70, 229, 0.08)',
+                transition: 'all 0.15s ease',
+                flexShrink: 0
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = '#EEF2FF';
+                e.currentTarget.style.borderColor = '#818CF8';
+                e.currentTarget.style.transform = 'translateX(-2px)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = '#FFFFFF';
+                e.currentTarget.style.borderColor = '#C7D2FE';
+                e.currentTarget.style.transform = 'translateX(0)';
+              }}
+            >
+              <ArrowLeft size={19} />
+            </button>
+
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '6px' }}>
+                <div style={{
+                  width: '42px',
+                  height: '42px',
+                  borderRadius: '12px',
+                  background: selectedProject.color || '#5551FF',
+                  color: '#FFF',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontWeight: 700,
+                  fontSize: '17px',
+                  flexShrink: 0,
+                  boxShadow: '0 4px 10px rgba(0,0,0,0.1)'
+                }}>
+                  {selectedProject.initial || 'P'}
+                </div>
+                <h2 style={{ fontSize: '22px', fontWeight: 800, color: '#0F172A', margin: 0 }}>
+                  {selectedProject.name}
+                </h2>
               </div>
-              <h2 style={{ fontSize: '22px', fontWeight: 800, color: '#0F172A', margin: 0 }}>
-                {selectedProject.name}
-              </h2>
+              <p style={{ fontSize: '13.5px', color: '#64748B', margin: 0, maxWidth: '800px', lineHeight: 1.5 }}>
+                {selectedProject.description}
+              </p>
             </div>
-            <p style={{ fontSize: '13.5px', color: '#64748B', margin: 0, maxWidth: '800px', lineHeight: 1.5 }}>
-              {selectedProject.description}
-            </p>
           </div>
           {isTL && (
             <button
