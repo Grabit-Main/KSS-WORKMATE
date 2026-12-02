@@ -91,8 +91,11 @@ async def submit_review(req: ReviewCreate, db: Session = Depends(get_db), user: 
     await manager.send_to_user(str(req.reviewee_id), {
         "type": NOTIFICATION_NEW,
         "data": {
+            "user_id": str(req.reviewee_id),
             "title": "Performance Feedback Received",
-            "message": f"You received a {req.rating}★ feedback from {user.first_name} {user.last_name}!"
+            "message": f"You received a {req.rating}★ feedback from {user.first_name} {user.last_name}!",
+            "ref_id": str(review.id),
+            "event_type": "review.submitted"
         }
     })
     await manager.broadcast("global:admins", event)

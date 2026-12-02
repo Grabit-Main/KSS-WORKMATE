@@ -244,6 +244,8 @@ api.get = async (url, config = {}) => {
     config.headers?.['X-Bypass-Cache'] ||
     config.params?._nocache ||
     url.includes('/auth/') ||
+    url.includes('/notifications') ||
+    url.includes('/chat/unread-counts') ||
     url.includes('/upload');
 
   if (shouldBypass) {

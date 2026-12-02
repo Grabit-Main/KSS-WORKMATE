@@ -6,6 +6,79 @@ import { formatRelativeTime } from '../../utils/dateUtils';
 import { Bell, LogOut, Check, User, ChevronRight, X, Menu } from 'lucide-react';
 import { getNotifications, markRead, markAllRead } from '../../api/notifications';
 
+const getNotificationDestination = (n) => {
+  if (!n) return { url: null, label: null };
+  const eventType = String(n.event_type || '').toLowerCase();
+  const title = String(n.title || '').toLowerCase();
+  const refId = n.ref_id || n.task_id;
+
+  // 1. Direct Messages -> Collaboration DM with sender
+  if (eventType === 'chat.direct' || title.startsWith('message from ')) {
+    return {
+      url: refId ? `/collaboration?user=${encodeURIComponent(refId)}` : '/collaboration',
+      label: 'Open message →',
+    };
+  }
+
+  // 2. Task Chat Messages -> Tasks page opening that exact task
+  if (eventType === 'chat.message' || title.startsWith('chat:')) {
+    return {
+      url: refId ? `/tasks?taskId=${encodeURIComponent(refId)}` : '/tasks',
+      label: 'Open task chat →',
+    };
+  }
+
+  // 3. KPI Performance Evaluations -> KPI / Performance dashboard
+  if (eventType.startsWith('kpi.') || title.includes('kpi')) {
+    return {
+      url: '/kpi',
+      label: 'View performance →',
+    };
+  }
+
+  // 4. Performance Feedback / Reviews -> Feedback dashboard
+  if (eventType.startsWith('review.') || eventType.startsWith('feedback.') || title.includes('feedback')) {
+    return {
+      url: '/feedback',
+      label: 'View feedback →',
+    };
+  }
+
+  // 5. Team Assignments -> Team dashboard
+  if (eventType.startsWith('team.') || title.includes('team lead') || title.includes('added to team')) {
+    return {
+      url: '/teams',
+      label: 'View team →',
+    };
+  }
+
+  // 6. Deleted Task -> Tasks list
+  if (eventType === 'task.deleted') {
+    return {
+      url: '/tasks',
+      label: 'Open tasks →',
+    };
+  }
+
+  // 7. Project Updates -> Projects dashboard
+  if (eventType.startsWith('project.')) {
+    return {
+      url: '/projects',
+      label: 'View projects →',
+    };
+  }
+
+  // 8. Task Notifications -> Exact Task Details
+  if (eventType.startsWith('task.') || refId) {
+    return {
+      url: refId ? `/tasks?taskId=${encodeURIComponent(refId)}` : '/tasks',
+      label: 'Open task →',
+    };
+  }
+
+  return { url: null, label: null };
+};
+
 export const Header = ({ title, onToggleSidebar }) => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -50,51 +123,64 @@ export const Header = ({ title, onToggleSidebar }) => {
     };
   }, [now]);
 
-  const loadNotifications = async () => {
+  const loadNotifications = useCallback(async () => {
+    if (!user?.id) {
+      setNotifications([]);
+      return;
+    }
     try {
       const data = await getNotifications();
-      setNotifications(data);
+      const list = Array.isArray(data)
+        ? data.filter(n => !n.user_id || String(n.user_id) === String(user.id))
+        : [];
+      setNotifications(list);
     } catch (err) {
       console.error(err);
     }
-  };
+  }, [user?.id]);
 
   useEffect(() => {
+    setLiveToast(null);
     loadNotifications();
-  }, []);
+  }, [loadNotifications]);
 
   const handleLiveNotification = useCallback((payload) => {
+    if (!user?.id) return;
+    // Strictly ignore notifications targeted to another user
+    if (payload?.user_id && String(payload.user_id) !== String(user.id)) {
+      return;
+    }
     loadNotifications();
     if (payload && (payload.title || payload.message)) {
-      const taskId = payload.ref_id || payload.task_id;
+      const dest = getNotificationDestination(payload);
       setLiveToast({
         id: payload.id || Date.now(),
         title: payload.title || 'New Notification',
         message: payload.message || payload.content || 'You have a new update.',
-        taskId: taskId,
+        url: dest.url,
+        actionLabel: dest.label || 'Open',
       });
     }
-  }, []);
+  }, [user?.id, loadNotifications]);
 
   const handleTaskCreated = useCallback((payload) => {
-    loadNotifications();
-    if (payload) {
+    if (!user?.id || !payload) return;
+    // Only notify the exact assignee (not other team members on shared room broadcasts)
+    if (String(payload.assigned_to) === String(user.id) && String(payload.assigned_by) !== String(user.id)) {
+      loadNotifications();
       const taskId = payload.id || payload.task_id;
-      if (!user || String(payload.assigned_to) === String(user.id)) {
-        setLiveToast({
-          id: Date.now(),
-          title: '🎯 Task Assigned to You',
-          message: payload.title ? `"${payload.title}"` : 'A new task has been assigned to you.',
-          taskId: taskId,
-        });
-      }
+      setLiveToast({
+        id: Date.now(),
+        title: '🎯 Task Assigned to You',
+        message: payload.title ? `"${payload.title}"` : 'A new task has been assigned to you.',
+        url: taskId ? `/tasks?taskId=${encodeURIComponent(taskId)}` : '/tasks',
+        actionLabel: 'Open task',
+      });
     }
-  }, [user]);
+  }, [user?.id, loadNotifications]);
 
   useRealtime('notification.new', handleLiveNotification);
   useRealtime('task.created', handleTaskCreated);
-  useRealtime('task.status_changed', handleLiveNotification);
-  useRealtime('review.submitted', handleLiveNotification);
 
   // Auto-dismiss live toast after 7 seconds
   useEffect(() => {
@@ -113,9 +199,9 @@ export const Header = ({ title, onToggleSidebar }) => {
       } catch (err) {}
     }
     setShowMenu(false);
-    const taskId = n.ref_id || n.task_id;
-    if (taskId) {
-      navigate(`/tasks?taskId=${taskId}`);
+    const dest = getNotificationDestination(n);
+    if (dest.url) {
+      navigate(dest.url);
     }
   };
 
@@ -392,7 +478,8 @@ export const Header = ({ title, onToggleSidebar }) => {
                   </div>
                 ) : (
                   notifications.map(n => {
-                    const taskId = n.ref_id || n.task_id;
+                    const dest = getNotificationDestination(n);
+                    const hasDestination = Boolean(dest.url);
                     return (
                       <div
                         key={n.id}
@@ -405,10 +492,10 @@ export const Header = ({ title, onToggleSidebar }) => {
                           gap: '12px',
                           alignItems: 'flex-start',
                           transition: 'background var(--transition-fast)',
-                          cursor: taskId ? 'pointer' : 'default'
+                          cursor: hasDestination ? 'pointer' : 'default'
                         }}
                         onMouseEnter={(e) => {
-                          if (taskId) e.currentTarget.style.background = n.is_read ? 'var(--subtle)' : 'var(--brand-100)';
+                          if (hasDestination) e.currentTarget.style.background = n.is_read ? 'var(--subtle)' : 'var(--brand-100)';
                         }}
                         onMouseLeave={(e) => {
                           e.currentTarget.style.background = n.is_read ? 'transparent' : 'var(--brand-50)';
@@ -417,13 +504,13 @@ export const Header = ({ title, onToggleSidebar }) => {
                         <div style={{ flex: 1 }}>
                           <div className="font-semibold text-sm mb-1" style={{ color: 'var(--text-primary)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                             <span>{n.title}</span>
-                            {taskId && <ChevronRight size={14} color="var(--text-tertiary)" />}
+                            {hasDestination && <ChevronRight size={14} color="var(--text-tertiary)" />}
                           </div>
                           <div className="text-xs text-secondary" style={{ lineHeight: 1.4 }}>{n.message || n.content}</div>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '4px' }}>
-                            {taskId ? (
+                            {hasDestination ? (
                               <span style={{ fontSize: '11px', color: 'var(--brand-600)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                                Open task →
+                                {dest.label}
                               </span>
                             ) : <span />}
                             <span style={{ fontSize: '10px', color: 'var(--text-tertiary)' }}>
@@ -722,8 +809,8 @@ export const Header = ({ title, onToggleSidebar }) => {
       {liveToast && (
         <div
           onClick={() => {
-            if (liveToast.taskId) {
-              navigate(`/tasks?taskId=${liveToast.taskId}`);
+            if (liveToast.url) {
+              navigate(liveToast.url);
             }
             setLiveToast(null);
           }}
@@ -743,7 +830,7 @@ export const Header = ({ title, onToggleSidebar }) => {
             display: 'flex',
             flexDirection: 'column',
             gap: '8px',
-            cursor: liveToast.taskId ? 'pointer' : 'default',
+            cursor: liveToast.url ? 'pointer' : 'default',
             animation: 'slideInRight 0.3s cubic-bezier(0.16, 1, 0.3, 1)'
           }}
         >
@@ -782,7 +869,7 @@ export const Header = ({ title, onToggleSidebar }) => {
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
             {liveToast.message}
           </div>
-          {liveToast.taskId && (
+          {liveToast.url && (
             <div style={{
               fontSize: '11px',
               fontWeight: 700,
@@ -792,7 +879,7 @@ export const Header = ({ title, onToggleSidebar }) => {
               gap: '4px',
               marginTop: '4px'
             }}>
-              <span>Click to open task</span>
+              <span>Click to {(liveToast.actionLabel || 'open').replace(/\s*→$/, '').toLowerCase()}</span>
               <ChevronRight size={13} />
             </div>
           )}

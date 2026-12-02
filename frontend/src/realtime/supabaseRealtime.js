@@ -157,7 +157,10 @@ export const initSupabaseRealtime = (user, dispatch) => {
       const newRow = payload.new;
       if (!newRow) return;
 
-      // Server CDC participant check
+      // Server CDC participant check: drop direct & private task chats for non-participants
+      if (newRow.chat_type === 'task' || newRow.task_id) {
+        return;
+      }
       if (newRow.chat_type === 'direct' || newRow.receiver_id) {
         const isParticipant = String(newRow.sender_id) === userId || String(newRow.receiver_id) === userId;
         if (!isParticipant) return;

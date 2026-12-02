@@ -116,8 +116,27 @@ async def update_team(team_id: UUID, req: TeamUpdate, db: Session = Depends(get_
         if new_lead.role == "TM":
             new_lead.role = "TL"
 
+        from app.models.notification import Notification
+        notif = Notification(
+            user_id=req.lead_user_id,
+            title="Team Lead Assignment",
+            message=f"You are now designated as Team Lead for {team.name}",
+            event_type="team.assigned",
+            ref_id=str(team_id)
+        )
+        db.add(notif)
+
         await manager.broadcast(f"team:{team_id}", {"type": TEAM_LEAD_ASSIGNED, "data": {"team_id": str(team_id), "user_id": str(req.lead_user_id), "is_lead": True}})
-        await manager.send_to_user(str(req.lead_user_id), {"type": "notification.new", "data": {"title": "Team Lead Assignment", "message": f"You are now designated as Team Lead for {team.name}"}})
+        await manager.send_to_user(str(req.lead_user_id), {
+            "type": "notification.new",
+            "data": {
+                "user_id": str(req.lead_user_id),
+                "title": "Team Lead Assignment",
+                "message": f"You are now designated as Team Lead for {team.name}",
+                "ref_id": str(team_id),
+                "event_type": "team.assigned"
+            }
+        })
 
     db.commit()
     from sqlalchemy.orm import joinedload
@@ -187,10 +206,28 @@ async def add_member(team_id: UUID, req: AddMemberRequest, db: Session = Depends
     if req.is_lead:
         if target_user and target_user.role == "TM":
             target_user.role = "TL"
+    from app.models.notification import Notification
+    notif = Notification(
+        user_id=req.user_id,
+        title="Added to Team",
+        message=f"You were added to team: {team.name}",
+        event_type="team.assigned",
+        ref_id=str(team_id)
+    )
+    db.add(notif)
     db.commit()
     event = {"type": TEAM_MEMBER_ADDED, "data": {"team_id": str(team_id), "user_id": str(req.user_id), "is_lead": req.is_lead}}
     await manager.broadcast(f"team:{team_id}", event)
-    await manager.send_to_user(str(req.user_id), {"type": "notification.new", "data": {"message": f"You were added to team: {team.name}"}})
+    await manager.send_to_user(str(req.user_id), {
+        "type": "notification.new",
+        "data": {
+            "user_id": str(req.user_id),
+            "title": "Added to Team",
+            "message": f"You were added to team: {team.name}",
+            "ref_id": str(team_id),
+            "event_type": "team.assigned"
+        }
+    })
     return {"message": "Member added"}
 
 

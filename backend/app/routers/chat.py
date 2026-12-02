@@ -134,6 +134,7 @@ async def send_message(task_id: UUID, req: ChatMessageCreate, db: Session = Depe
         await manager.send_to_user(str(recipient_id), {
             "type": "notification.new",
             "data": {
+                "user_id": str(recipient_id),
                 "title": f"Chat: {task.title}",
                 "message": f"{user.first_name} {user.last_name}: {msg.message or 'Sent an attachment'}",
                 "ref_id": str(task.id),
@@ -238,6 +239,7 @@ async def send_direct_message(other_user_id: UUID, req: ChatMessageCreate, db: S
         await manager.send_to_user(str(other_user_id), {
             "type": "notification.new",
             "data": {
+                "user_id": str(other_user_id),
                 "title": f"Message from {user.first_name} {user.last_name}",
                 "message": msg.message or "Sent an attachment",
                 "ref_id": str(user.id),
@@ -469,9 +471,12 @@ def get_unread_counts(db: Session = Depends(get_db), user: User = Depends(get_cu
         if proj_id:
             counts[str(proj_id)] = counts.get(str(proj_id), 0) + count
 
-    # 4. Unread task messages
+    # 4. Unread task messages (strictly for tasks where current user is assigner or assignee)
+    user_task_ids = db.query(Task.id).filter(
+        or_(Task.assigned_to == user.id, Task.assigned_by == user.id)
+    ).subquery()
     unread_tasks = db.query(ChatMessage.task_id, func.count(ChatMessage.id)).filter(
-        ChatMessage.task_id.isnot(None),
+        ChatMessage.task_id.in_(user_task_ids),
         ChatMessage.sender_id != user.id,
         ~ChatMessage.id.in_(read_subquery)
     ).group_by(ChatMessage.task_id).all()

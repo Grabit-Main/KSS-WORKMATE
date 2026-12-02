@@ -72,23 +72,29 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
     };
   }, [user?.id]);
 
-  // Realtime new message listener to increment badge strictly for collaboration messages
+  // Realtime new message listener to increment badge strictly for collaboration messages intended for this user
   useRealtime('chat.new_message', (eventData) => {
-    if (!eventData) return;
-    if (String(eventData.sender_id) !== String(user?.id)) {
-      const isDirect = eventData.chat_type === 'direct';
-      const isChannel = eventData.chat_type?.startsWith('channel:') || Boolean(eventData.channel_name);
-      if (!isDirect && !isChannel) return; // Ignore tasks and projects
+    if (!eventData || !user?.id) return;
+    const currentUserId = String(user.id);
+    if (String(eventData.sender_id) === currentUserId) return;
 
-      const activeChat = window.__workmate_active_chat;
-      const isLookingAtThisChat = activeChat && !document.hidden && (
-        (isDirect && String(activeChat.realUserId || activeChat.id) === String(eventData.sender_id)) ||
-        (isChannel && (activeChat.id === eventData.channel_name || activeChat.name === eventData.channel_name))
-      );
+    const isDirect = eventData.chat_type === 'direct';
+    const isChannel = eventData.chat_type?.startsWith('channel:') || Boolean(eventData.channel_name);
+    if (!isDirect && !isChannel) return; // Ignore tasks and projects
 
-      if (!isLookingAtThisChat) {
-        setUnreadChatCount(prev => prev + 1);
-      }
+    // Direct message must strictly belong to this recipient
+    if (isDirect && eventData.receiver_id && String(eventData.receiver_id) !== currentUserId) {
+      return;
+    }
+
+    const activeChat = window.__workmate_active_chat;
+    const isLookingAtThisChat = activeChat && !document.hidden && (
+      (isDirect && String(activeChat.realUserId || activeChat.id) === String(eventData.sender_id)) ||
+      (isChannel && (activeChat.id === eventData.channel_name || activeChat.name === eventData.channel_name))
+    );
+
+    if (!isLookingAtThisChat) {
+      setUnreadChatCount(prev => prev + 1);
     }
   });
 
@@ -100,15 +106,11 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
     }
   });
 
-  // Realtime notification listener for direct chat notifications
+  // Realtime notification listener (refresh unread badge accurately without double-counting DMs)
   useRealtime('notification.new', (eventData) => {
+    if (eventData?.user_id && user?.id && String(eventData.user_id) !== String(user.id)) return;
     if (eventData?.event_type === 'chat.direct') {
-      const activeChat = window.__workmate_active_chat;
-      const isLookingAtThisChat = activeChat && !document.hidden && activeChat.type === 'dm' &&
-        (String(activeChat.realUserId || activeChat.id) === String(eventData.ref_id));
-      if (!isLookingAtThisChat) {
-        setUnreadChatCount(prev => prev + 1);
-      }
+      syncCollaborationUnread({ current: true });
     }
   });
 

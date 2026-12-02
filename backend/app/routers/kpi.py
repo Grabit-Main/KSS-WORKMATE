@@ -663,8 +663,11 @@ async def create_or_update_kpi(
     await manager.send_to_user(str(req.employee_id), {
         "type": NOTIFICATION_NEW,
         "data": {
+            "user_id": str(req.employee_id),
             "title": "Daily KPI Logged",
-            "message": f"Your KPI for {req.date.strftime('%d-%b-%Y')} is {pct}% ({status_str})"
+            "message": f"Your KPI for {req.date.strftime('%d-%b-%Y')} is {pct}% ({status_str})",
+            "ref_id": str(kpi_log.id),
+            "event_type": "kpi.logged"
         }
     })
 
@@ -743,8 +746,11 @@ async def update_kpi(
     await manager.send_to_user(str(kpi_log.employee_id), {
         "type": NOTIFICATION_NEW,
         "data": {
+            "user_id": str(kpi_log.employee_id),
             "title": "Daily KPI Updated",
-            "message": f"Your KPI for {kpi_log.date.strftime('%d-%b-%Y')} was updated: {pct}% ({status_str})"
+            "message": f"Your KPI for {kpi_log.date.strftime('%d-%b-%Y')} was updated: {pct}% ({status_str})",
+            "ref_id": str(kpi_log.id),
+            "event_type": "kpi.logged"
         }
     })
 

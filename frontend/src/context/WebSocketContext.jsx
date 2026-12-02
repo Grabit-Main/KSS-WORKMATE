@@ -206,9 +206,18 @@ export const WebSocketProvider = ({ children }) => {
           }
 
           if (msg.type && msg.type !== 'pong' && msg.type !== 'joined' && msg.type !== 'left') {
+            const payload = msg.data !== undefined ? msg.data : msg;
+            // Enforce per-user isolation on targeted notifications & direct messages
+            if (msg.type === 'notification.new' && payload?.user_id && user?.id && String(payload.user_id) !== String(user.id)) {
+              return;
+            }
+            if (msg.type === 'chat.new_message' && payload?.chat_type === 'direct' && payload?.receiver_id && user?.id) {
+              const isParticipant = String(payload.sender_id) === String(user.id) || String(payload.receiver_id) === String(user.id);
+              if (!isParticipant) return;
+            }
             // Synchronize cache with authoritative incoming server event
             syncCacheWithSocketEvent(msg.type, msg.data);
-            dispatch(msg.type, msg.data !== undefined ? msg.data : msg, { broadcast: false });
+            dispatch(msg.type, payload, { broadcast: false });
           }
         } catch (e) {
           console.error('[WS] Failed to parse message', e);
@@ -241,11 +250,13 @@ export const WebSocketProvider = ({ children }) => {
 
   // Adaptive background sync: Light, smart fallback that avoids hammering backend
   useEffect(() => {
-    if (!user) {
+    lastKnownNotifIdsRef.current = new Set();
+    if (!user?.id) {
       if (fallbackPollIntervalRef.current) clearInterval(fallbackPollIntervalRef.current);
       return;
     }
 
+    const currentUserId = String(user.id);
     let isPolling = false;
     const pollNotifications = async () => {
       if (isPolling || isDestroyedRef.current || document.hidden) return;
@@ -253,13 +264,15 @@ export const WebSocketProvider = ({ children }) => {
       try {
         const notifs = await getNotifications();
         if (Array.isArray(notifs)) {
-          const currentIds = new Set(notifs.map(n => String(n.id)));
+          const ownNotifs = notifs.filter(n => !n.user_id || String(n.user_id) === currentUserId);
+          const currentIds = new Set(ownNotifs.map(n => String(n.id)));
           // Check for newly arrived notifications
           if (lastKnownNotifIdsRef.current.size > 0) {
-            const newlyArrived = notifs.filter(n => !lastKnownNotifIdsRef.current.has(String(n.id)));
+            const newlyArrived = ownNotifs.filter(n => !lastKnownNotifIdsRef.current.has(String(n.id)));
             newlyArrived.forEach(n => {
               dispatch('notification.new', {
                 id: n.id,
+                user_id: n.user_id,
                 title: n.title,
                 message: n.message,
                 ref_id: n.ref_id,
@@ -268,11 +281,7 @@ export const WebSocketProvider = ({ children }) => {
               }, { broadcast: false });
 
               if (n.event_type) {
-                dispatch(n.event_type, {
-                  id: n.ref_id,
-                  task_id: n.ref_id,
-                  ref_id: n.ref_id
-                }, { broadcast: false });
+                syncCacheWithSocketEvent(n.event_type, { id: n.ref_id, task_id: n.ref_id });
               }
             });
           }

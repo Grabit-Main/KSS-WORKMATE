@@ -330,20 +330,23 @@ async def create_task(req: TaskCreate, db: Session = Depends(get_db), user: User
     else:
         log_msg = f"Task assigned by {user.role} {user.first_name} {user.last_name}"
     _log_status(db, task, "created", "not_started", user.id, log_msg)
-    _notify(db, req.assigned_to, "New Task Assigned", f"You have been allocated a new task: {req.title}", TASK_CREATED, str(task.id))
+    if str(req.assigned_to) != str(user.id):
+        _notify(db, req.assigned_to, "New Task Assigned", f"You have been allocated a new task: {req.title}", TASK_CREATED, str(task.id))
     db.commit()
     db.refresh(task)
     await _broadcast_task(task, task.team_id or req.team_id, TASK_CREATED)
-    await manager.send_to_user(str(req.assigned_to), {
-        "type": NOTIFICATION_NEW,
-        "data": {
-            "title": "New Task Assigned",
-            "message": f"You have been allocated a new task: {req.title}",
-            "ref_id": str(task.id),
-            "task_id": str(task.id),
-            "event_type": TASK_CREATED
-        }
-    })
+    if str(req.assigned_to) != str(user.id):
+        await manager.send_to_user(str(req.assigned_to), {
+            "type": NOTIFICATION_NEW,
+            "data": {
+                "user_id": str(req.assigned_to),
+                "title": "New Task Assigned",
+                "message": f"You have been allocated a new task: {req.title}",
+                "ref_id": str(task.id),
+                "task_id": str(task.id),
+                "event_type": TASK_CREATED
+            }
+        })
     return task
 
 
@@ -415,9 +418,19 @@ async def start_task(task_id: UUID, db: Session = Depends(get_db), user: User = 
     task.status = "in_progress"
 
     notify_target = task.assigned_by if is_assignee else task.assigned_to
-    if str(notify_target) != str(user.id):
+    if notify_target and str(notify_target) != str(user.id):
         _notify(db, notify_target, "Task Started", f"{user.first_name} {user.last_name} started working on '{task.title}'", TASK_STATUS_CHANGED, str(task.id))
-        await manager.send_to_user(str(notify_target), {"type": NOTIFICATION_NEW, "data": {"title": "Task Started", "message": f"{user.first_name} {user.last_name} started working on '{task.title}'"}})
+        await manager.send_to_user(str(notify_target), {
+            "type": NOTIFICATION_NEW,
+            "data": {
+                "user_id": str(notify_target),
+                "title": "Task Started",
+                "message": f"{user.first_name} {user.last_name} started working on '{task.title}'",
+                "ref_id": str(task.id),
+                "task_id": str(task.id),
+                "event_type": TASK_STATUS_CHANGED
+            }
+        })
 
     db.commit()
     db.refresh(task)
@@ -433,11 +446,23 @@ async def reject_task(task_id: UUID, req: StatusUpdate, db: Session = Depends(ge
     _log_status(db, task, task.status, "blocked", user.id, req.reason)
     task.status = "blocked"
     task.reject_reason = req.reason
-    _notify(db, task.assigned_by, "Task Rejected", f"Task '{task.title}' was rejected. Reason: {req.reason}", TASK_STATUS_CHANGED, task.id)
+    if task.assigned_by and str(task.assigned_by) != str(user.id):
+        _notify(db, task.assigned_by, "Task Rejected", f"Task '{task.title}' was rejected. Reason: {req.reason}", TASK_STATUS_CHANGED, task.id)
     db.commit()
     db.refresh(task)
     await _broadcast_task(task, task.team_id, TASK_STATUS_CHANGED)
-    await manager.send_to_user(str(task.assigned_by), {"type": NOTIFICATION_NEW, "data": {"message": f"Task rejected: {task.title}"}})
+    if task.assigned_by and str(task.assigned_by) != str(user.id):
+        await manager.send_to_user(str(task.assigned_by), {
+            "type": NOTIFICATION_NEW,
+            "data": {
+                "user_id": str(task.assigned_by),
+                "title": "Task Rejected",
+                "message": f"Task '{task.title}' was rejected. Reason: {req.reason}",
+                "ref_id": str(task.id),
+                "task_id": str(task.id),
+                "event_type": TASK_STATUS_CHANGED
+            }
+        })
     return task
 
 
@@ -448,11 +473,23 @@ async def complete_task(task_id: UUID, db: Session = Depends(get_db), user: User
         raise HTTPException(400, "Task must be in progress to mark complete")
     _log_status(db, task, task.status, "in_review", user.id)
     task.status = "in_review"
-    _notify(db, task.assigned_by, "Task Ready for Review", f"'{task.title}' is ready for review", TASK_STATUS_CHANGED, task.id)
+    if task.assigned_by and str(task.assigned_by) != str(user.id):
+        _notify(db, task.assigned_by, "Task Ready for Review", f"'{task.title}' is ready for review", TASK_STATUS_CHANGED, task.id)
     db.commit()
     db.refresh(task)
     await _broadcast_task(task, task.team_id, TASK_STATUS_CHANGED)
-    await manager.send_to_user(str(task.assigned_by), {"type": NOTIFICATION_NEW, "data": {"message": f"Task in review: {task.title}"}})
+    if task.assigned_by and str(task.assigned_by) != str(user.id):
+        await manager.send_to_user(str(task.assigned_by), {
+            "type": NOTIFICATION_NEW,
+            "data": {
+                "user_id": str(task.assigned_by),
+                "title": "Task Ready for Review",
+                "message": f"'{task.title}' is ready for review",
+                "ref_id": str(task.id),
+                "task_id": str(task.id),
+                "event_type": TASK_STATUS_CHANGED
+            }
+        })
     return task
 
 
@@ -470,12 +507,24 @@ async def confirm_task(task_id: UUID, db: Session = Depends(get_db), user: User 
     _log_status(db, task, task.status, "completed", user.id)
     task.status = "completed"
     task.is_locked = True
-    _notify(db, task.assigned_to, "Task Completed!", f"'{task.title}' has been confirmed complete.", TASK_LOCKED, task.id)
+    if task.assigned_to and str(task.assigned_to) != str(user.id):
+        _notify(db, task.assigned_to, "Task Completed!", f"'{task.title}' has been confirmed complete.", TASK_LOCKED, task.id)
     db.commit()
     db.refresh(task)
     await _broadcast_task(task, task.team_id, TASK_LOCKED)
     await _broadcast_task(task, task.team_id, TASK_STATUS_CHANGED)
-    await manager.send_to_user(str(task.assigned_to), {"type": NOTIFICATION_NEW, "data": {"message": f"Task completed & locked: {task.title}"}})
+    if task.assigned_to and str(task.assigned_to) != str(user.id):
+        await manager.send_to_user(str(task.assigned_to), {
+            "type": NOTIFICATION_NEW,
+            "data": {
+                "user_id": str(task.assigned_to),
+                "title": "Task Completed!",
+                "message": f"'{task.title}' has been confirmed complete.",
+                "ref_id": str(task.id),
+                "task_id": str(task.id),
+                "event_type": TASK_LOCKED
+            }
+        })
     return task
 
 
@@ -490,11 +539,23 @@ async def decline_task(task_id: UUID, req: StatusUpdate, db: Session = Depends(g
     _log_status(db, task, task.status, "in_progress", user.id, req.reason)
     task.status = "in_progress"
     task.decline_reason = req.reason
-    _notify(db, task.assigned_to, "Task Declined", f"'{task.title}' needs more work. Reason: {req.reason}", TASK_STATUS_CHANGED, task.id)
+    if task.assigned_to and str(task.assigned_to) != str(user.id):
+        _notify(db, task.assigned_to, "Task Declined", f"'{task.title}' needs more work. Reason: {req.reason}", TASK_STATUS_CHANGED, task.id)
     db.commit()
     db.refresh(task)
     await _broadcast_task(task, task.team_id, TASK_STATUS_CHANGED)
-    await manager.send_to_user(str(task.assigned_to), {"type": NOTIFICATION_NEW, "data": {"message": f"Task declined: {task.title}"}})
+    if task.assigned_to and str(task.assigned_to) != str(user.id):
+        await manager.send_to_user(str(task.assigned_to), {
+            "type": NOTIFICATION_NEW,
+            "data": {
+                "user_id": str(task.assigned_to),
+                "title": "Task Declined",
+                "message": f"'{task.title}' needs more work. Reason: {req.reason}",
+                "ref_id": str(task.id),
+                "task_id": str(task.id),
+                "event_type": TASK_STATUS_CHANGED
+            }
+        })
     return task
 
 
@@ -544,12 +605,24 @@ async def reassign_task(task_id: UUID, req: ReassignRequest, db: Session = Depen
     task.status = "not_started"
     reason_suffix = f" (Note: {req.reason.strip()})" if req.reason and req.reason.strip() else ""
     _log_status(db, task, "reassigned", "not_started", user.id, f"Task reassigned by {user.role} {user.first_name} {user.last_name}{reason_suffix}")
-    _notify(db, req.assigned_to, "Task Reassigned to You", f"Task '{task.title}' has been reassigned to you.{reason_suffix}", TASK_REASSIGNED, task.id)
+    if str(req.assigned_to) != str(user.id):
+        _notify(db, req.assigned_to, "Task Reassigned to You", f"Task '{task.title}' has been reassigned to you.{reason_suffix}", TASK_REASSIGNED, task.id)
     db.commit()
     db.refresh(task)
     await _broadcast_task(task, task.team_id, TASK_REASSIGNED)
     await _broadcast_task(task, task.team_id, TASK_STATUS_CHANGED)
-    await manager.send_to_user(str(req.assigned_to), {"type": NOTIFICATION_NEW, "data": {"message": f"Reassigned task: {task.title}"}})
+    if str(req.assigned_to) != str(user.id):
+        await manager.send_to_user(str(req.assigned_to), {
+            "type": NOTIFICATION_NEW,
+            "data": {
+                "user_id": str(req.assigned_to),
+                "title": "Task Reassigned to You",
+                "message": f"Task '{task.title}' has been reassigned to you.{reason_suffix}",
+                "ref_id": str(task.id),
+                "task_id": str(task.id),
+                "event_type": TASK_REASSIGNED
+            }
+        })
     return task
 
 
@@ -590,6 +663,10 @@ async def delete_task(
     db.delete(task)
     db.commit()
 
+    if assigned_to and str(assigned_to) != str(user.id):
+        _notify(db, assigned_to, "Task Deleted", f"Task '{title}' was deleted by the assigner.", TASK_DELETED, str(task_id))
+        db.commit()
+
     # Broadcast task deletion
     event = {"type": TASK_DELETED, "data": {"task_id": str(task_id), "id": str(task_id), "team_id": str(team_id) if team_id else None}}
     if team_id:
@@ -601,7 +678,13 @@ async def delete_task(
     if assigned_to and str(assigned_to) != str(user.id):
         await manager.send_to_user(str(assigned_to), {
             "type": NOTIFICATION_NEW,
-            "data": {"message": f"Task '{title}' was deleted by the assigner."}
+            "data": {
+                "user_id": str(assigned_to),
+                "title": "Task Deleted",
+                "message": f"Task '{title}' was deleted by the assigner.",
+                "ref_id": str(task_id),
+                "event_type": TASK_DELETED
+            }
         })
 
     return {"message": "Task deleted successfully", "task_id": str(task_id)}
