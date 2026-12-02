@@ -13,9 +13,42 @@ export const Header = ({ title, onToggleSidebar }) => {
   const [showMenu, setShowMenu] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [liveToast, setLiveToast] = useState(null);
+  const [now, setNow] = useState(() => Date.now());
   const menuRef = useRef(null);
   const profileRef = useRef(null);
   const profileTimeoutRef = useRef(null);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const currentIst = React.useMemo(() => {
+    const d = new Date(now);
+    const tz = 'Asia/Kolkata';
+    const timeStr = d.toLocaleTimeString('en-IN', {
+      timeZone: tz,
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: true,
+    });
+    const bits = timeStr.split(' ');
+    const dateText = d.toLocaleDateString('en-IN', {
+      timeZone: tz,
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+    return {
+      clock: bits[0] || timeStr,
+      ampm: (bits[1] || '').toUpperCase(),
+      dateText,
+    };
+  }, [now]);
 
   const loadNotifications = async () => {
     try {
@@ -151,7 +184,132 @@ export const Header = ({ title, onToggleSidebar }) => {
         </h1>
       </div>
       
-      <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexShrink: 0 }}>
+        {/* Live IST Clock & Date */}
+        <div
+          className="header-clock-pill"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '14px',
+            padding: '6px 14px 6px 12px',
+            borderRadius: '14px',
+            background: 'var(--bg, #f8fafc)',
+            border: '1px solid var(--border, #e2e8f0)',
+          }}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '1px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <span
+                className="header-live-pulse"
+                style={{
+                  width: '7px',
+                  height: '7px',
+                  borderRadius: '50%',
+                  background: '#16a34a',
+                }}
+              />
+              <span style={{ fontSize: '10px', fontWeight: 600, letterSpacing: '0.08em', color: '#15803d', lineHeight: 1.1 }}>
+                LIVE · IST
+              </span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px' }}>
+              <span
+                style={{
+                  fontSize: '18px',
+                  fontWeight: 700,
+                  color: 'var(--text-primary, #0f172a)',
+                  fontVariantNumeric: 'tabular-nums',
+                  letterSpacing: '-0.01em',
+                  lineHeight: 1.2,
+                }}
+              >
+                {currentIst.clock}
+              </span>
+              <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary, #475569)' }}>
+                {currentIst.ampm}
+              </span>
+            </div>
+          </div>
+
+          <div
+            className="header-date-col"
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '1px',
+              paddingLeft: '14px',
+              borderLeft: '1px solid var(--border, #e2e8f0)',
+            }}
+          >
+            <span style={{ fontSize: '10px', fontWeight: 600, letterSpacing: '0.08em', color: 'var(--text-secondary, #64748b)', lineHeight: 1.1 }}>
+              TODAY
+            </span>
+            <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary, #0f172a)', lineHeight: 1.25, whiteSpace: 'nowrap' }}>
+              {currentIst.dateText}
+            </span>
+          </div>
+        </div>
+
+        {/* Projects Hub External Redirect Icon */}
+        <a
+          className="header-proj-btn"
+          href="https://kss-projects.vercel.app/"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Open Projects Hub: completed projects, documents and live links"
+        >
+          <svg
+            width="21"
+            height="21"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+            <path d="m9 13 2 2 4-4" />
+          </svg>
+          <span
+            style={{
+              position: 'absolute',
+              top: '-5px',
+              right: '-5px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '17px',
+              height: '17px',
+              borderRadius: '50%',
+              background: '#ffffff',
+              color: '#4f46e5',
+              border: '1px solid #c7d2fe',
+            }}
+          >
+            <svg
+              width="10"
+              height="10"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M7 7h10v10" />
+              <path d="M7 17 17 7" />
+            </svg>
+          </span>
+          <span className="header-proj-tip">
+            <strong style={{ display: 'block', fontSize: '13px', marginBottom: '2px' }}>Projects Hub</strong>
+            Completed projects with documents and live links
+          </span>
+        </a>
+
         <div ref={menuRef} style={{ position: 'relative' }}>
           <button 
             onClick={() => setShowMenu(!showMenu)}

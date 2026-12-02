@@ -860,4 +860,81 @@ input, select, textarea {
   cursor: pointer;
 }
 
+/* Header Live IST Clock & Projects Hub Button */
+.header-live-pulse {
+  animation: headerLivePulse 1.6s ease-in-out infinite;
+}
+
+@keyframes headerLivePulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(22, 163, 74, 0);
+  }
+}
+
+.header-proj-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: #4f46e5;
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
+  text-decoration: none;
+  flex-shrink: 0;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.header-proj-btn:hover {
+  background: #4338ca;
+  transform: translateY(-1px);
+}
+
+.header-proj-btn:focus-visible {
+  outline: 2px solid #4f46e5;
+  outline-offset: 2px;
+}
+
+.header-proj-tip {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 230px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 12px;
+  line-height: 1.4;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+  z-index: 200;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.2);
+}
+
+.header-proj-btn:hover .header-proj-tip,
+.header-proj-btn:focus-visible .header-proj-tip {
+  opacity: 1;
+}
+
+@media (max-width: 760px) {
+  .header-date-col {
+    display: none !important;
+  }
+}
+
+@media (max-width: 540px) {
+  .header-clock-pill {
+    display: none !important;
+  }
+}
+
+
 
