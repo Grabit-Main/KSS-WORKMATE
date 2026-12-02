@@ -264,7 +264,7 @@ export const Header = ({ title, onToggleSidebar }) => {
             height="21"
             viewBox="0 0 24 24"
             fill="none"
-            stroke="currentColor"
+            stroke="#ffffff"
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -294,7 +294,7 @@ export const Header = ({ title, onToggleSidebar }) => {
               height="10"
               viewBox="0 0 24 24"
               fill="none"
-              stroke="currentColor"
+              stroke="#4f46e5"
               strokeWidth="3"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -311,46 +311,28 @@ export const Header = ({ title, onToggleSidebar }) => {
         </a>
 
         <div ref={menuRef} style={{ position: 'relative' }}>
-          <button 
+          <button
+            type="button"
+            className="header-bell-btn"
             onClick={() => setShowMenu(!showMenu)}
-            style={{ 
-              background: showMenu ? 'var(--brand-50)' : 'transparent',
-              border: 'none',
-              color: showMenu ? 'var(--brand-600)' : 'var(--text-secondary)',
-              position: 'relative',
-              cursor: 'pointer',
-              padding: '8px',
-              borderRadius: 'var(--radius-full)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              transition: 'all var(--transition-fast)'
-            }}
-            onMouseEnter={(e) => {
-              if (!showMenu) {
-                e.currentTarget.style.background = 'var(--subtle)';
-                e.currentTarget.style.color = 'var(--text-primary)';
-              }
-            }}
-            onMouseLeave={(e) => {
-              if (!showMenu) {
-                e.currentTarget.style.background = 'transparent';
-                e.currentTarget.style.color = 'var(--text-secondary)';
-              }
+            style={{
+              background: showMenu ? '#f1f5f9' : '#ffffff',
+              borderColor: showMenu ? '#c7d2fe' : '#e2e8f0',
+              color: showMenu ? '#4f46e5' : '#334155',
             }}
             aria-label="Notifications"
           >
-            <Bell size={20} strokeWidth={1.8} />
+            <Bell size={20} strokeWidth={2} />
             {unreadCount > 0 && (
               <span style={{
                 position: 'absolute',
-                top: '6px',
-                right: '6px',
-                width: '8px',
-                height: '8px',
-                background: 'var(--brand-500)',
-                borderRadius: 'var(--radius-full)',
-                boxShadow: '0 0 0 2px var(--surface)'
+                top: '9px',
+                right: '10px',
+                width: '9px',
+                height: '9px',
+                background: '#4f46e5',
+                borderRadius: '50%',
+                border: '2px solid #ffffff'
               }} />
             )}
           </button>
