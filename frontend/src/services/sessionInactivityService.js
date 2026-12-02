@@ -18,10 +18,35 @@ export const WARNING_THRESHOLD_MS = INACTIVITY_TIMEOUT_MS - WARNING_BEFORE_TIMEO
 export const ACTIVITY_THROTTLE_MS = 15 * 1000;             // 15 seconds throttle for high-frequency events
 
 const STORAGE_PREFIX = 'workmate_last_activity_';
+const LOGOUT_REASON_KEY = 'workmate_logout_reason';
 const CHANNEL_NAME = 'workmate_session_sync';
 
 export const getActivityStorageKey = (userId) => {
   return `${STORAGE_PREFIX}${userId ? String(userId) : 'default'}`;
+};
+
+export const setLogoutReason = (reason) => {
+  if (typeof window === 'undefined') return;
+  try {
+    if (reason) {
+      sessionStorage.setItem(LOGOUT_REASON_KEY, String(reason));
+    } else {
+      sessionStorage.removeItem(LOGOUT_REASON_KEY);
+    }
+  } catch {}
+};
+
+export const consumeLogoutReason = () => {
+  if (typeof window === 'undefined') return null;
+  try {
+    const reason = sessionStorage.getItem(LOGOUT_REASON_KEY);
+    if (reason) {
+      sessionStorage.removeItem(LOGOUT_REASON_KEY);
+    }
+    return reason;
+  } catch {
+    return null;
+  }
 };
 
 // Singleton broadcast channel instance
@@ -55,8 +80,20 @@ export const getLastActivity = (userId) => {
   }
 };
 
-// Memory throttle cache to prevent disk I/O thrashing
-let lastMemoryWrite = 0;
+// Per-user memory throttle cache to prevent disk I/O thrashing
+const lastMemoryWriteByUser = new Map();
+
+/**
+ * Sync local memory throttle timestamp when another tab records activity.
+ */
+export const syncExternalActivity = (userId, timestamp) => {
+  if (!userId || !timestamp) return;
+  const key = String(userId);
+  const prev = lastMemoryWriteByUser.get(key) || 0;
+  if (timestamp > prev) {
+    lastMemoryWriteByUser.set(key, timestamp);
+  }
+};
 
 /**
  * Record genuine user activity.
@@ -66,17 +103,19 @@ let lastMemoryWrite = 0;
  */
 export const recordUserActivity = (userId, options = {}) => {
   if (typeof window === 'undefined' || !userId) return Date.now();
-  
+
+  const uid = String(userId);
   const now = Date.now();
   const force = options.force === true;
+  const lastWrite = lastMemoryWriteByUser.get(uid) || 0;
 
-  // Throttle disk writes unless explicitly forced (e.g., clicking Continue Session)
-  if (!force && (now - lastMemoryWrite) < ACTIVITY_THROTTLE_MS) {
+  // Throttle disk writes unless explicitly forced (e.g., login or Continue Session)
+  if (!force && (now - lastWrite) < ACTIVITY_THROTTLE_MS) {
     return now;
   }
 
-  lastMemoryWrite = now;
-  const key = getActivityStorageKey(userId);
+  lastMemoryWriteByUser.set(uid, now);
+  const key = getActivityStorageKey(uid);
 
   try {
     localStorage.setItem(key, String(now));
@@ -87,7 +126,7 @@ export const recordUserActivity = (userId, options = {}) => {
   // Broadcast to other tabs
   broadcastSessionEvent({
     type: 'ACTIVITY_PING',
-    userId: String(userId),
+    userId: uid,
     timestamp: now
   });
 
@@ -101,8 +140,11 @@ export const clearSessionActivity = (userId) => {
   if (typeof window === 'undefined') return;
   try {
     if (userId) {
-      localStorage.removeItem(getActivityStorageKey(userId));
+      const uid = String(userId);
+      lastMemoryWriteByUser.delete(uid);
+      localStorage.removeItem(getActivityStorageKey(uid));
     } else {
+      lastMemoryWriteByUser.clear();
       // Clear all keys matching prefix
       Object.keys(localStorage).forEach(key => {
         if (key.startsWith(STORAGE_PREFIX)) {
@@ -209,7 +251,7 @@ export const subscribeSessionEvents = (callback) => {
       }
     }
     // Check if user was logged out in another tab
-    if (event.key === 'user' && !event.newValue) {
+    if ((event.key === 'user' || event.key === 'access_token') && !event.newValue) {
       callback({
         type: 'SESSION_LOGOUT',
         reason: 'storage_logout'

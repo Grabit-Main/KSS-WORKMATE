@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { apiCache } from './cache';
 import { broadcastRealtimeEvent } from '../realtime/supabaseRealtime';
+import { clearSessionActivity } from '../services/sessionInactivityService';
 
 export const getApiBaseUrl = () => {
   let envUrl = import.meta.env.VITE_API_BASE_URL;
@@ -76,6 +77,14 @@ api.interceptors.response.use(
     ) {
       const refreshToken = localStorage.getItem('refresh_token');
       if (!refreshToken) {
+        const hadToken = !!localStorage.getItem('access_token');
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('user');
+        clearSessionActivity(null);
+        apiCache.clear();
+        if (hadToken && typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+          window.location.href = '/login';
+        }
         return Promise.reject(error);
       }
 
@@ -107,12 +116,16 @@ api.interceptors.response.use(
         return api(originalRequest);
       } catch (refreshErr) {
         processQueue(refreshErr, null);
-        if (refreshErr.response?.status === 401) {
+        const refreshStatus = refreshErr.response?.status;
+        if (refreshStatus === 400 || refreshStatus === 401 || refreshStatus === 403) {
           localStorage.removeItem('access_token');
           localStorage.removeItem('refresh_token');
           localStorage.removeItem('user');
+          clearSessionActivity(null);
           apiCache.clear();
-          window.location.href = '/login';
+          if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+            window.location.href = '/login';
+          }
         }
         return Promise.reject(refreshErr);
       } finally {

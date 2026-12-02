@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { X, Eye, EyeOff, Clock } from 'lucide-react';
 import api from '../api/axios';
 import { SplashScreen } from '../components/layout/SplashScreen';
+import { consumeLogoutReason } from '../services/sessionInactivityService';
 
 const LoginPage = () => {
   const location = useLocation();
@@ -20,7 +21,8 @@ const LoginPage = () => {
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    if (params.get('reason') === 'inactivity') {
+    const storedReason = consumeLogoutReason();
+    if (params.get('reason') === 'inactivity' || storedReason === 'inactivity') {
       setInactivityNotice(true);
     }
   }, [location.search]);

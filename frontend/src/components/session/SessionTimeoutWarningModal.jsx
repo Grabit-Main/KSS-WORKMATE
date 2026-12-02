@@ -12,6 +12,10 @@ export const SessionTimeoutWarningModal = ({
   const minutes = Math.floor(remainingSeconds / 60);
   const seconds = remainingSeconds % 60;
   const formattedCountdown = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  const remainingMinsLabel = Math.ceil(remainingSeconds / 60);
+  const dynamicTimeLabel = remainingSeconds >= 60
+    ? `${remainingMinsLabel} minute${remainingMinsLabel === 1 ? '' : 's'}`
+    : `${remainingSeconds} second${remainingSeconds === 1 ? '' : 's'}`;
 
   return (
     <div
@@ -104,7 +108,7 @@ export const SessionTimeoutWarningModal = ({
               margin: '0 0 20px 0'
             }}
           >
-            Your Workmate session will expire in <strong>15 minutes</strong> due to inactivity. To protect your account and company data, inactive sessions are automatically signed out after 24 hours.
+            Your Workmate session will expire in <strong>{dynamicTimeLabel}</strong> due to inactivity. To protect your account and company data, inactive sessions are automatically signed out after 24 hours.
           </p>
 
           {/* Countdown Display Box */}

@@ -6,11 +6,13 @@ import {
   INACTIVITY_TIMEOUT_MS,
   WARNING_BEFORE_TIMEOUT_MS,
   recordUserActivity,
+  syncExternalActivity,
   getLastActivity,
   clearSessionActivity,
   evaluateInactivity,
   broadcastSessionEvent,
-  subscribeSessionEvents
+  subscribeSessionEvents,
+  setLogoutReason
 } from '../services/sessionInactivityService';
 
 /**
@@ -36,6 +38,14 @@ export const useInactivityLogout = (options = {}) => {
 
   const isLoggingOutRef = useRef(false);
   const checkIntervalRef = useRef(null);
+  const lastMousePosRef = useRef({ x: null, y: null });
+
+  // Reset logout guard whenever an authenticated user mounts/logs in
+  useEffect(() => {
+    if (userId) {
+      isLoggingOutRef.current = false;
+    }
+  }, [userId]);
 
   /**
    * Perform safe session logout
@@ -51,26 +61,29 @@ export const useInactivityLogout = (options = {}) => {
       console.warn('[Inactivity] Error stopping JARVIS:', err);
     }
 
-    // 2. Clear stored activity timestamp
+    // 2. Persist logout reason before state redirects
+    setLogoutReason(reason);
+
+    // 3. Clear stored activity timestamp
     if (userId) {
       clearSessionActivity(userId);
     }
 
-    // 3. Notify other tabs to log out immediately
+    // 4. Notify other tabs to log out immediately (single authoritative broadcast)
     broadcastSessionEvent({
       type: 'SESSION_LOGOUT',
       userId,
       reason
     });
 
-    // 4. Trigger AuthContext logout
+    // 5. Trigger AuthContext logout without duplicating broadcast
     try {
-      logout();
+      logout(reason, { broadcast: false });
     } catch (err) {
       console.warn('[Inactivity] Error during auth logout:', err);
     }
 
-    // 5. Navigate to login with reason
+    // 6. Navigate to login with reason
     setShowWarning(false);
     navigate(`/login?reason=${encodeURIComponent(reason)}`, { replace: true });
   }, [userId, logout, navigate]);
@@ -82,7 +95,7 @@ export const useInactivityLogout = (options = {}) => {
     if (!userId) return;
 
     // Record immediate activity
-    recordUserActivity(userId, { force: true });
+    const now = recordUserActivity(userId, { force: true });
     setShowWarning(false);
     setRemainingSeconds(Math.floor(warningBeforeMs / 1000));
 
@@ -90,7 +103,7 @@ export const useInactivityLogout = (options = {}) => {
     broadcastSessionEvent({
       type: 'SESSION_CONTINUE',
       userId,
-      timestamp: Date.now()
+      timestamp: now
     });
   }, [userId, warningBeforeMs]);
 
@@ -118,8 +131,7 @@ export const useInactivityLogout = (options = {}) => {
     // Case 2: Inactivity reached 23h 45m -> Show 15-Minute Warning
     if (evaluation.isWarning) {
       setShowWarning(true);
-      const secondsLeft = Math.max(1, Math.floor(evaluation.remainingMs / 1000));
-      setRemainingSeconds(secondsLeft);
+      setRemainingSeconds(Math.max(1, Math.ceil(evaluation.remainingMs / 1000)));
       return;
     }
 
@@ -129,7 +141,7 @@ export const useInactivityLogout = (options = {}) => {
     }
   }, [isTrackingEnabled, userId, timeoutMs, warningBeforeMs, showWarning, handlePerformLogout]);
 
-  // Initial recording on mount if not yet present
+  // Initial recording on mount if not yet present, and immediate check
   useEffect(() => {
     if (isTrackingEnabled && userId) {
       const existing = getLastActivity(userId);
@@ -147,17 +159,39 @@ export const useInactivityLogout = (options = {}) => {
   useEffect(() => {
     if (!isTrackingEnabled) return;
 
-    const onUserInteraction = () => {
-      // Only record activity if the warning dialog is NOT showing.
-      // Once the warning dialog is showing, the user must explicitly click "Continue Session".
-      if (!showWarning) {
-        recordUserActivity(userId);
+    const onUserInteraction = (event) => {
+      if (isLoggingOutRef.current) return;
+
+      // Ignore synthetic/non-movement mousemove events caused by layout shifts under stationary cursor
+      if (event?.type === 'mousemove') {
+        const x = event.screenX ?? event.clientX;
+        const y = event.screenY ?? event.clientY;
+        if (lastMousePosRef.current.x === x && lastMousePosRef.current.y === y) {
+          return;
+        }
+        lastMousePosRef.current = { x, y };
       }
+
+      // CRITICAL: Evaluate wall-clock inactivity BEFORE recording new activity so waking from sleep
+      // or returning after 23h45m / 24h cannot silently reset an already-expired/warning session.
+      const evaluation = evaluateInactivity(userId, timeoutMs, warningBeforeMs);
+      if (evaluation.isExpired) {
+        handlePerformLogout('inactivity');
+        return;
+      }
+
+      if (evaluation.isWarning || showWarning) {
+        setShowWarning(true);
+        setRemainingSeconds(Math.max(1, Math.ceil(evaluation.remainingMs / 1000)));
+        return;
+      }
+
+      recordUserActivity(userId);
     };
 
-    // Low-overhead listener registration
-    const eventOptions = { passive: true };
-    const interactionEvents = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart', 'pointerdown'];
+    // Use capture: true so scroll events inside scrollable containers (<main>, modals) are captured
+    const eventOptions = { capture: true, passive: true };
+    const interactionEvents = ['mousemove', 'mousedown', 'keydown', 'click', 'scroll', 'wheel', 'touchstart', 'pointerdown'];
 
     interactionEvents.forEach(evt => {
       window.addEventListener(evt, onUserInteraction, eventOptions);
@@ -168,7 +202,7 @@ export const useInactivityLogout = (options = {}) => {
         window.removeEventListener(evt, onUserInteraction, eventOptions);
       });
     };
-  }, [isTrackingEnabled, userId, showWarning]);
+  }, [isTrackingEnabled, userId, timeoutMs, warningBeforeMs, showWarning, handlePerformLogout]);
 
   // Periodic heartbeat checker & visibility check
   useEffect(() => {
@@ -196,23 +230,34 @@ export const useInactivityLogout = (options = {}) => {
     };
   }, [isTrackingEnabled, checkStatus]);
 
-  // Countdown timer while warning is open
+  // Accurate wall-clock countdown timer while warning is open
   useEffect(() => {
-    if (!showWarning) return;
+    if (!showWarning || !isTrackingEnabled) return;
 
+    const updateCountdown = () => {
+      const evaluation = evaluateInactivity(userId, timeoutMs, warningBeforeMs);
+      if (evaluation.isExpired) {
+        setRemainingSeconds(0);
+        handlePerformLogout('inactivity');
+        return true;
+      }
+      if (!evaluation.isWarning) {
+        setShowWarning(false);
+        return true;
+      }
+      setRemainingSeconds(Math.max(1, Math.ceil(evaluation.remainingMs / 1000)));
+      return false;
+    };
+
+    updateCountdown();
     const countdownInterval = setInterval(() => {
-      setRemainingSeconds(prev => {
-        if (prev <= 1) {
-          clearInterval(countdownInterval);
-          handlePerformLogout('inactivity');
-          return 0;
-        }
-        return prev - 1;
-      });
+      if (updateCountdown()) {
+        clearInterval(countdownInterval);
+      }
     }, 1000);
 
     return () => clearInterval(countdownInterval);
-  }, [showWarning, handlePerformLogout]);
+  }, [showWarning, isTrackingEnabled, userId, timeoutMs, warningBeforeMs, handlePerformLogout]);
 
   // Cross-tab synchronization listener
   useEffect(() => {
@@ -230,23 +275,29 @@ export const useInactivityLogout = (options = {}) => {
           try {
             jarvisStop();
           } catch {}
+          const reason = msg.reason || 'inactivity';
+          setLogoutReason(reason);
           setShowWarning(false);
-          logout();
-          navigate(`/login?reason=${encodeURIComponent(msg.reason || 'inactivity')}`, { replace: true });
+          logout(reason, { broadcast: false });
+          navigate(`/login?reason=${encodeURIComponent(reason)}`, { replace: true });
         }
       } else if (msg.type === 'SESSION_CONTINUE') {
+        syncExternalActivity(userId, msg.timestamp);
         setShowWarning(false);
         setRemainingSeconds(Math.floor(warningBeforeMs / 1000));
       } else if (msg.type === 'ACTIVITY_PING') {
+        syncExternalActivity(userId, msg.timestamp);
         if (showWarning) {
-          // If another tab resumed activity, close warning in this tab too
-          setShowWarning(false);
+          const evalAfterPing = evaluateInactivity(userId, timeoutMs, warningBeforeMs);
+          if (!evalAfterPing.isWarning && !evalAfterPing.isExpired) {
+            setShowWarning(false);
+          }
         }
       }
     });
 
     return () => unsubscribe();
-  }, [isTrackingEnabled, userId, showWarning, warningBeforeMs, logout, navigate]);
+  }, [isTrackingEnabled, userId, showWarning, timeoutMs, warningBeforeMs, logout, navigate]);
 
   return {
     showWarning,
