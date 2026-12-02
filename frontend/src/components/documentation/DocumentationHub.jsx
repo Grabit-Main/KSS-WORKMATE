@@ -312,13 +312,8 @@ export const DocumentationHub = ({ onBackToCollaboration }) => {
         ))
       );
 
-      // Grabit and Finance have 0 docs
-      let docCount = base.defaultDocsCount;
-      if (base.id === 'grabit' || base.id === 'finance') {
-        docCount = matchingDocs.length > 0 ? matchingDocs.length : 0;
-      } else {
-        docCount = matchingDocs.length > 0 ? matchingDocs.length : base.defaultDocsCount;
-      }
+      // Use live DB document count once backend docs are loaded; fall back to defaults only if API returned none
+      const docCount = docs.length > 0 ? matchingDocs.length : base.defaultDocsCount;
 
       return {
         ...base,
@@ -418,10 +413,16 @@ export const DocumentationHub = ({ onBackToCollaboration }) => {
     return list;
   }, [allDocumentsList, selectedCategory, searchQuery]);
 
-  // Overall metric counts (matching Image 2: 18 Projects, 17 With Documents, 2 Need Documents)
-  const totalProjectsCount = projectsList.length; // 18
-  const documentedProjectsCount = 17; // Matches the "17 With Documents" in Image 2
-  const needDocsProjectsCount = 2; // Matches "2 Need Documents" in Image 2 (Grabit & Finance)
+  // Overall metric counts derived dynamically from projectsList
+  const totalProjectsCount = projectsList.length;
+  const documentedProjectsCount = useMemo(
+    () => projectsList.filter(p => (p.document_count || 0) > 0).length,
+    [projectsList]
+  );
+  const needDocsProjectsCount = useMemo(
+    () => projectsList.filter(p => (p.document_count || 0) === 0).length,
+    [projectsList]
+  );
 
   // Pagination calculations
   const isAllDocsTab = activeFilterTab === 'all_docs';
