@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Sparkles, Sliders, Play, RotateCcw
+  Sparkles, Sliders, Play, Square, RotateCcw
 } from 'lucide-react';
 import { useJarvis } from '../../hooks/useJarvis';
 import {
   getAvailableVoices,
   jarvisSpeak,
+  jarvisStop,
   DEFAULT_JARVIS_PREFS
 } from '../../services/jarvisVoiceService';
 
@@ -367,6 +368,80 @@ export const JarvisSettings = () => {
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
+              {/* Language Selection */}
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '6px' }}>
+                  Voice & Recognition Language
+                </label>
+                <select
+                  value={prefs.speechLanguage || 'auto'}
+                  onChange={e => handleChange('speechLanguage', e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '9px 12px',
+                    borderRadius: '10px',
+                    border: '1px solid #CBD5E1',
+                    background: '#FFFFFF',
+                    fontSize: '13px',
+                    color: '#0F172A',
+                    fontFamily: 'inherit'
+                  }}
+                >
+                  <option value="auto">Auto-detect (English / Hinglish / Hindi)</option>
+                  <option value="en-IN">English (India)</option>
+                  <option value="hi-IN">Hindi (हिन्दी)</option>
+                </select>
+              </div>
+
+              {/* Default Interaction Mode */}
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '6px' }}>
+                  Default Interaction Mode
+                </label>
+                <select
+                  value={prefs.interactionMode || 'voice-and-text'}
+                  onChange={e => handleChange('interactionMode', e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '9px 12px',
+                    borderRadius: '10px',
+                    border: '1px solid #CBD5E1',
+                    background: '#FFFFFF',
+                    fontSize: '13px',
+                    color: '#0F172A',
+                    fontFamily: 'inherit'
+                  }}
+                >
+                  <option value="voice-and-text">Voice + Text (Speak AI replies)</option>
+                  <option value="text-only">Text Only (Silent AI replies)</option>
+                </select>
+              </div>
+
+              {/* Voice Output Enable/Disable */}
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '6px' }}>
+                  Auto Voice Output for Replies
+                </label>
+                <button
+                  type="button"
+                  onClick={() => handleChange('voiceOutputEnabled', !(prefs.voiceOutputEnabled !== false))}
+                  style={{
+                    width: '100%',
+                    padding: '9px 12px',
+                    borderRadius: '10px',
+                    border: '1px solid #CBD5E1',
+                    background: prefs.voiceOutputEnabled !== false ? '#EEF2FF' : '#FFFFFF',
+                    color: prefs.voiceOutputEnabled !== false ? '#4F46E5' : '#64748B',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    textAlign: 'left'
+                  }}
+                >
+                  {prefs.voiceOutputEnabled !== false ? 'Enabled — JARVIS speaks responses' : 'Disabled — Silent text responses'}
+                </button>
+              </div>
+
               {/* Voice Selection */}
               <div>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '6px' }}>
@@ -427,6 +502,35 @@ export const JarvisSettings = () => {
                   onChange={e => handleChange('rate', parseFloat(e.target.value))}
                   style={{ width: '100%', accentColor: '#4F46E5' }}
                 />
+                <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
+                  {[
+                    { label: 'Slower', value: 0.82 },
+                    { label: 'Normal', value: 0.96 },
+                    { label: 'Faster', value: 1.15 }
+                  ].map((preset) => {
+                    const active = Math.abs((prefs.rate ?? 0.96) - preset.value) < 0.03;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => handleChange('rate', preset.value)}
+                        style={{
+                          flex: 1,
+                          padding: '4px 8px',
+                          borderRadius: '8px',
+                          border: active ? '1px solid #4F46E5' : '1px solid #CBD5E1',
+                          background: active ? '#EEF2FF' : '#FFFFFF',
+                          color: active ? '#4F46E5' : '#475569',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Pitch Slider (JARVIS Baritone Timbre) */}
@@ -472,6 +576,79 @@ export const JarvisSettings = () => {
             </div>
           </div>
 
+          {/* Proactive Intelligence & Smart Briefing (M5) */}
+          <div style={{
+            padding: '20px',
+            borderRadius: '16px',
+            background: '#F8FAFC',
+            border: '1px solid #E2E8F0',
+            marginBottom: '22px'
+          }}>
+            <div style={{ fontSize: '14px', fontWeight: 700, color: '#0F172A', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Sparkles size={16} color="#4F46E5" /> Proactive Intelligence &amp; Smart Briefing
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+              {[
+                { key: 'proactiveEnabled', label: 'Enable Proactive Insights' },
+                { key: 'deadlineAlerts', label: 'Upcoming Deadline Alerts' },
+                { key: 'overdueAlerts', label: 'Overdue Task Alerts' },
+                { key: 'teamInsightsEnabled', label: 'Team Workload Insights (TL/PM)' },
+                { key: 'proactiveVoiceEnabled', label: 'Proactive Voice Announcements' },
+              ].map((item) => {
+                const active = prefs[item.key] !== false;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => handleChange(item.key, !active)}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      border: active ? '1px solid #4F46E5' : '1px solid #CBD5E1',
+                      background: active ? '#EEF2FF' : '#FFFFFF',
+                      color: active ? '#4F46E5' : '#64748B',
+                      fontSize: '12.5px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    {item.label}: {active ? 'ON' : 'OFF'}
+                  </button>
+                );
+              })}
+
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                  Daily Briefing Time
+                </label>
+                <input
+                  type="time"
+                  value={prefs.dailyBriefingTime || '09:30'}
+                  onChange={(e) => handleChange('dailyBriefingTime', e.target.value)}
+                  style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '12.5px' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                  Check Frequency
+                </label>
+                <select
+                  value={prefs.reminderFrequencyMinutes || 30}
+                  onChange={(e) => handleChange('reminderFrequencyMinutes', Number(e.target.value))}
+                  style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '12.5px', background: '#FFFFFF' }}
+                >
+                  <option value={15}>Every 15 minutes</option>
+                  <option value={30}>Every 30 minutes</option>
+                  <option value={60}>Every 1 hour</option>
+                  <option value={120}>Every 2 hours</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
           {/* Action Footer */}
           <div style={{
             display: 'flex',
@@ -502,6 +679,30 @@ export const JarvisSettings = () => {
                 }}
               >
                 <Play size={14} /> {testPlaying ? 'Speaking...' : 'Test JARVIS Voice'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  jarvisStop();
+                  setTestPlaying(false);
+                }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '9px 14px',
+                  borderRadius: '10px',
+                  background: '#FEF2F2',
+                  color: '#DC2626',
+                  border: 'none',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+                title="Stop any active JARVIS speech playback"
+              >
+                <Square size={12} /> Stop Playback
               </button>
 
               <button

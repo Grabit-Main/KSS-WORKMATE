@@ -14,6 +14,9 @@ export const DEFAULT_JARVIS_PREFS = {
   taskAnnouncements: true,
   deadlineReminders: true,
   projectAnnouncements: true,
+  voiceOutputEnabled: true,
+  speechLanguage: 'auto', // 'auto' | 'en-IN' | 'hi-IN'
+  interactionMode: 'voice-and-text', // 'voice-and-text' | 'text-only'
   voiceURI: '',
   volume: 1.0,
   rate: 0.96,  // Paul Bettany (J.A.R.V.I.S.) articulate, measured British pacing
@@ -21,7 +24,14 @@ export const DEFAULT_JARVIS_PREFS = {
   quietHoursEnabled: false,
   quietHoursStart: '22:00',
   quietHoursEnd: '08:00',
-  isMuted: false
+  isMuted: false,
+  proactiveEnabled: true,
+  deadlineAlerts: true,
+  overdueAlerts: true,
+  teamInsightsEnabled: true,
+  dailyBriefingTime: '09:30',
+  reminderFrequencyMinutes: 30,
+  proactiveVoiceEnabled: true
 };
 
 // Check if Web Speech API is supported
@@ -74,8 +84,15 @@ if (isSpeechSupported()) {
 /**
  * Find the most natural, human-like British voice matching J.A.R.V.I.S. (Paul Bettany)
  */
-export const findBestJarvisVoice = (voices = [], userVoiceURI = '') => {
+export const findBestJarvisVoice = (voices = [], userVoiceURI = '', preferredLang = 'auto') => {
   if (!voices || voices.length === 0) return null;
+
+  // 0. If Hindi is explicitly requested or detected, prefer a natural Hindi voice
+  const wantsHindi = preferredLang === 'hi-IN' || preferredLang === 'hi';
+  if (wantsHindi) {
+    const hindiVoice = voices.find((v) => (v.lang || '').toLowerCase().startsWith('hi'));
+    if (hindiVoice) return hindiVoice;
+  }
 
   // 1. If user explicitly picked a voice from Settings, honor it
   if (userVoiceURI) {
@@ -238,11 +255,33 @@ export const markSessionGreetingDelivered = (userId) => {
   sessionStorage.setItem(`${GREETED_KEY_PREFIX}${userId}`, 'true');
 };
 
-// Current active utterance reference
+// Current active utterance & chunk queue reference
 let currentUtterance = null;
+let speechRunToken = 0;
+
+const splitIntoSpeechChunks = (text, maxLen = 190) => {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  if (clean.length <= maxLen) return [clean];
+  const sentences = clean.match(/[^.!?।]+[.!?।]*/g) || [clean];
+  const chunks = [];
+  let buf = '';
+  for (const s of sentences) {
+    const part = s.trim();
+    if (!part) continue;
+    if ((buf + ' ' + part).trim().length <= maxLen) {
+      buf = (buf + ' ' + part).trim();
+    } else {
+      if (buf) chunks.push(buf);
+      buf = part;
+    }
+  }
+  if (buf) chunks.push(buf);
+  return chunks.length ? chunks : [clean];
+};
 
 /**
- * Speak text announcement using Web Speech API
+ * Speak text announcement using Web Speech API (with sentence chunking for reliability)
  */
 export const jarvisSpeak = (text, options = {}, userId = null) => {
   if (!isSpeechSupported()) {
@@ -252,7 +291,7 @@ export const jarvisSpeak = (text, options = {}, userId = null) => {
 
   const prefs = userId ? getJarvisPreferences(userId) : DEFAULT_JARVIS_PREFS;
 
-  if (!prefs.enabled) {
+  if (!prefs.enabled || prefs.voiceOutputEnabled === false) {
     return Promise.resolve({ skipped: true, reason: 'disabled' });
   }
 
@@ -270,68 +309,93 @@ export const jarvisSpeak = (text, options = {}, userId = null) => {
 
   // Cancel any running speech before starting new utterance
   jarvisStop();
+  const runToken = ++speechRunToken;
+  const chunks = splitIntoSpeechChunks(text);
+  if (chunks.length === 0) return Promise.resolve({ completed: true });
+
+  const hasDevanagari = /[\u0900-\u097F]/.test(text);
+  const effectiveLang = options.lang || (hasDevanagari ? 'hi-IN' : prefs.speechLanguage || 'auto');
 
   return new Promise((resolve, reject) => {
-    try {
-      const utterance = new SpeechSynthesisUtterance(text);
-      currentUtterance = utterance;
+    const voices = getAvailableVoices();
+    const chosenVoice = findBestJarvisVoice(voices, prefs.voiceURI, effectiveLang);
+    let idx = 0;
 
-      // Select voice: user preferred, or authentic British J.A.R.V.I.S. voice
-      const voices = getAvailableVoices();
-      const chosenVoice = findBestJarvisVoice(voices, prefs.voiceURI);
-      if (chosenVoice) {
-        utterance.voice = chosenVoice;
+    const speakNext = () => {
+      if (runToken !== speechRunToken) {
+        resolve({ interrupted: true });
+        return;
       }
-
-      utterance.volume = typeof options.volume === 'number' ? options.volume : (prefs.volume ?? 1.0);
-      utterance.rate = typeof options.rate === 'number' ? options.rate : (prefs.rate ?? 0.96);
-      utterance.pitch = typeof options.pitch === 'number' ? options.pitch : (prefs.pitch ?? 0.92);
-
-      utterance.onstart = () => {
-        currentState = 'speaking';
-        currentSubtitle = text;
-        notifyStateChange();
-      };
-
-      utterance.onpause = () => {
-        currentState = 'paused';
-        notifyStateChange();
-      };
-
-      utterance.onresume = () => {
-        currentState = 'speaking';
-        notifyStateChange();
-      };
-
-      utterance.onend = () => {
+      if (idx >= chunks.length) {
         currentState = 'idle';
         currentUtterance = null;
         notifyStateChange();
         resolve({ completed: true });
-      };
+        return;
+      }
 
-      utterance.onerror = (e) => {
-        // 'interrupted' is normal when stop() or a new message interrupts previous
-        if (e.error === 'interrupted' || e.error === 'canceled') {
-          currentState = 'idle';
-          currentUtterance = null;
-          notifyStateChange();
-          resolve({ interrupted: true });
-        } else {
-          console.warn('[Jarvis] Speech synthesis error:', e.error);
-          currentState = 'error';
-          currentUtterance = null;
-          notifyStateChange();
-          reject(e);
-        }
-      };
+      try {
+        const utterance = new SpeechSynthesisUtterance(chunks[idx]);
+        currentUtterance = utterance;
+        if (chosenVoice) utterance.voice = chosenVoice;
+        if (hasDevanagari) utterance.lang = 'hi-IN';
 
-      window.speechSynthesis.speak(utterance);
-    } catch (err) {
-      currentState = 'error';
-      notifyStateChange();
-      reject(err);
-    }
+        utterance.volume = typeof options.volume === 'number' ? options.volume : (prefs.volume ?? 1.0);
+        utterance.rate = typeof options.rate === 'number' ? options.rate : (prefs.rate ?? 0.96);
+        utterance.pitch = typeof options.pitch === 'number' ? options.pitch : (prefs.pitch ?? 0.92);
+
+        utterance.onstart = () => {
+          if (runToken !== speechRunToken) return;
+          currentState = 'speaking';
+          currentSubtitle = text;
+          notifyStateChange();
+        };
+
+        utterance.onpause = () => {
+          if (runToken !== speechRunToken) return;
+          currentState = 'paused';
+          notifyStateChange();
+        };
+
+        utterance.onresume = () => {
+          if (runToken !== speechRunToken) return;
+          currentState = 'speaking';
+          notifyStateChange();
+        };
+
+        utterance.onend = () => {
+          if (runToken !== speechRunToken) {
+            resolve({ interrupted: true });
+            return;
+          }
+          idx += 1;
+          speakNext();
+        };
+
+        utterance.onerror = (e) => {
+          if (e.error === 'interrupted' || e.error === 'canceled') {
+            currentState = 'idle';
+            currentUtterance = null;
+            notifyStateChange();
+            resolve({ interrupted: true });
+          } else {
+            console.warn('[Jarvis] Speech synthesis error:', e.error);
+            currentState = 'error';
+            currentUtterance = null;
+            notifyStateChange();
+            reject(e);
+          }
+        };
+
+        window.speechSynthesis.speak(utterance);
+      } catch (err) {
+        currentState = 'error';
+        notifyStateChange();
+        reject(err);
+      }
+    };
+
+    speakNext();
   });
 };
 
@@ -361,6 +425,7 @@ export const jarvisResume = () => {
  * Stop and cancel all speech
  */
 export const jarvisStop = () => {
+  speechRunToken += 1;
   if (isSpeechSupported()) {
     try {
       window.speechSynthesis.cancel();

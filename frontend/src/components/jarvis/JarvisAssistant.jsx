@@ -1,28 +1,68 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { Component, useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Volume2, VolumeX, Pause, Play, Square,
-  Sparkles, X, ChevronRight, Settings,
-  Clock, AlertTriangle, Target, BarChart2, MessageSquare
+  VolumeX, Pause
 } from 'lucide-react';
 import { useJarvis } from '../../hooks/useJarvis';
+import { JarvisWorkspace } from './JarvisWorkspace';
 
-export const JarvisAssistant = () => {
+class JarvisErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) {
+      return null; // Fail independently without disrupting Workmate dashboard
+    }
+    return this.props.children;
+  }
+}
+
+const JarvisAssistantInner = () => {
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const panelRef = useRef(null);
 
   const {
     isSupported,
+    isSpeechRecognitionSupported,
+    assistantState,
     voiceState, // 'idle' | 'speaking' | 'paused' | 'muted' | 'error'
     subtitle,
     prefs,
+    user,
+    messages,
+    isThinking,
+    chatError,
+    pendingAction,
+    isExecutingAction,
+    confirmPendingAction,
+    cancelPendingAction,
+    proactiveData,
+    isLoadingInsights,
+    roleProfile,
+    refreshProactiveInsights,
+    markAlertRead,
+    dismissAlert,
+    snoozeAlert,
+    askAboutAlert,
+    isListening,
+    interimTranscript,
+    micError,
+    startListening,
+    stopListening,
+    clearMicError,
+    sendMessage,
+    retryLastMessage,
+    clearConversation,
+    newConversation,
+    speakText,
     speakGreeting,
-    speakTaskSummary,
-    speakDueToday,
-    speakOverdue,
-    speakFocus,
-    speakProgress,
+    updatePreferences,
     pause,
     resume,
     stop,
@@ -36,6 +76,7 @@ export const JarvisAssistant = () => {
         // Only close if click is not on the floating trigger itself
         const trigger = document.getElementById('jarvis-floating-trigger');
         if (trigger && !trigger.contains(e.target)) {
+          stopListening();
           setIsOpen(false);
         }
       }
@@ -44,18 +85,25 @@ export const JarvisAssistant = () => {
       document.addEventListener('mousedown', handleClickOutside);
     }
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isOpen]);
+  }, [isOpen, stopListening]);
 
   if (!isSupported || !prefs.enabled) return null;
 
-  const isSpeaking = voiceState === 'speaking';
-  const isPaused = voiceState === 'paused';
+  const isSpeaking = assistantState === 'speaking' || voiceState === 'speaking';
+  const isPaused = assistantState === 'paused' || voiceState === 'paused';
   const isMuted = prefs.isMuted || voiceState === 'muted';
 
   const handleTriggerClick = () => {
-    // Automatically play the introduction speech on clicking JARVIS
-    speakGreeting(true);
-    setIsOpen(prev => !prev);
+    if (isOpen) {
+      stopListening();
+      stop();
+      setIsOpen(false);
+    } else {
+      if (prefs.autoGreeting !== false) {
+        speakGreeting(false);
+      }
+      setIsOpen(true);
+    }
   };
 
   return (
@@ -169,432 +217,60 @@ export const JarvisAssistant = () => {
         </button>
       </div>
 
-      {/* Floating Assistant Control & Transcript Panel */}
+      {/* Expanded Futuristic JARVIS 2.0 AI Workspace */}
       {isOpen && (
-        <div
-          ref={panelRef}
-          style={{
-            position: 'fixed',
-            bottom: '96px',
-            right: '26px',
-            width: '380px',
-            maxWidth: 'calc(100vw - 36px)',
-            maxHeight: 'calc(100vh - 115px)',
-            display: 'flex',
-            flexDirection: 'column',
-            background: 'linear-gradient(180deg, #0B1120 0%, #0F172A 50%, #1E293B 100%)',
-            border: '1px solid rgba(56, 189, 248, 0.35)',
-            borderRadius: '24px',
-            boxShadow: '0 20px 50px rgba(0, 0, 0, 0.6), 0 0 35px rgba(56, 189, 248, 0.18)',
-            zIndex: 9998,
-            overflow: 'hidden',
-            fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif',
-            color: '#F8FAFC',
-            animation: 'jarvisPopup 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
+        <JarvisWorkspace
+          panelRef={panelRef}
+          user={user}
+          assistantState={assistantState}
+          voiceState={voiceState}
+          subtitle={subtitle}
+          isMuted={isMuted}
+          voiceOutputEnabled={prefs.voiceOutputEnabled !== false}
+          isSpeechRecognitionSupported={isSpeechRecognitionSupported}
+          isListening={isListening}
+          interimTranscript={interimTranscript}
+          micError={micError}
+          messages={messages}
+          isThinking={isThinking}
+          chatError={chatError}
+          pendingAction={pendingAction}
+          isExecutingAction={isExecutingAction}
+          onConfirmAction={confirmPendingAction}
+          onCancelAction={cancelPendingAction}
+          proactiveData={proactiveData}
+          isLoadingInsights={isLoadingInsights}
+          roleProfile={roleProfile}
+          onRefreshInsights={refreshProactiveInsights}
+          onMarkAlertRead={markAlertRead}
+          onDismissAlert={dismissAlert}
+          onSnoozeAlert={snoozeAlert}
+          onAskAboutAlert={askAboutAlert}
+          onSendMessage={sendMessage}
+          onRetry={retryLastMessage}
+          onClearConversation={clearConversation}
+          onNewConversation={newConversation}
+          onStartListening={startListening}
+          onStopListening={stopListening}
+          onClearMicError={clearMicError}
+          onSpeakText={speakText}
+          onPause={pause}
+          onResume={resume}
+          onStop={stop}
+          onToggleMute={toggleMute}
+          onToggleVoiceOutput={() =>
+            updatePreferences({ voiceOutputEnabled: !(prefs.voiceOutputEnabled !== false) })
+          }
+          onOpenSettings={() => {
+            stopListening();
+            setIsOpen(false);
+            navigate('/profile');
           }}
-        >
-          {/* Header (Pinned, Non-shrinking) */}
-          <div style={{
-            padding: '14px 18px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-            background: 'rgba(15, 23, 42, 0.85)',
-            backdropFilter: 'blur(10px)',
-            flexShrink: 0
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <div style={{
-                width: '36px',
-                height: '36px',
-                borderRadius: '50%',
-                overflow: 'hidden',
-                border: '2px solid rgba(56, 189, 248, 0.6)',
-                boxShadow: '0 0 12px rgba(56, 189, 248, 0.4)',
-                flexShrink: 0,
-                background: '#0F172A'
-              }}>
-                <img
-                  src="/jarvis-avatar.jpg"
-                  alt="JARVIS"
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                />
-              </div>
-              <div>
-                <div style={{ fontSize: '14px', fontWeight: 800, letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  JARVIS
-                  <span style={{
-                    fontSize: '10px',
-                    padding: '2px 7px',
-                    borderRadius: '10px',
-                    background: isSpeaking ? 'rgba(74, 222, 128, 0.18)' : 'rgba(99, 102, 241, 0.2)',
-                    color: isSpeaking ? '#4ADE80' : '#818CF8',
-                    fontWeight: 700
-                  }}>
-                    {isSpeaking ? 'Speaking' : isPaused ? 'Paused' : isMuted ? 'Muted' : 'Ready'}
-                  </span>
-                </div>
-                <div style={{ fontSize: '11px', color: '#94A3B8' }}>
-                  Personal Workmate AI Assistant
-                </div>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <button
-                type="button"
-                onClick={toggleMute}
-                style={{
-                  width: '30px',
-                  height: '30px',
-                  borderRadius: '8px',
-                  background: isMuted ? 'rgba(239, 68, 68, 0.2)' : 'rgba(255, 255, 255, 0.06)',
-                  border: 'none',
-                  color: isMuted ? '#EF4444' : '#94A3B8',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer'
-                }}
-                title={isMuted ? 'Unmute JARVIS' : 'Mute JARVIS'}
-              >
-                {isMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsOpen(false)}
-                style={{
-                  width: '30px',
-                  height: '30px',
-                  borderRadius: '8px',
-                  background: 'rgba(255, 255, 255, 0.06)',
-                  border: 'none',
-                  color: '#94A3B8',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer'
-                }}
-              >
-                <X size={15} />
-              </button>
-            </div>
-          </div>
-
-          {/* Scrollable Body Content Wrapper */}
-          <div
-            className="jarvis-scroll"
-            style={{
-              flex: 1,
-              minHeight: 0,
-              overflowY: 'auto',
-              overscrollBehavior: 'contain',
-              display: 'flex',
-              flexDirection: 'column'
-            }}
-          >
-            {/* Subtitle / Live Transcript Display Area */}
-            <div style={{
-              padding: '14px 18px',
-              background: 'rgba(2, 6, 23, 0.45)',
-              borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
-              minHeight: '70px',
-              maxHeight: '130px',
-              overflowY: 'auto'
-            }}>
-              <div style={{ fontSize: '11px', color: '#64748B', textTransform: 'uppercase', fontWeight: 700, marginBottom: '6px', letterSpacing: '0.04em' }}>
-                {isSpeaking ? 'JARVIS Announcement' : 'Assistant Message'}
-              </div>
-              <div style={{
-                fontSize: '13px',
-                lineHeight: 1.5,
-                color: subtitle ? '#E2E8F0' : '#64748B',
-                fontStyle: subtitle ? 'normal' : 'italic'
-              }}>
-                {subtitle || 'Click a quick action below to hear your daily update, task summary, or deadlines.'}
-              </div>
-            </div>
-
-            {/* Voice Controls: Play Greeting, Pause, Resume, Stop */}
-            <div style={{
-              padding: '10px 18px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '8px',
-              background: 'rgba(15, 23, 42, 0.35)',
-              borderBottom: '1px solid rgba(255, 255, 255, 0.06)'
-            }}>
-              <button
-                type="button"
-                onClick={() => speakGreeting(false)}
-                style={{
-                  flex: 1,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  padding: '8px 12px',
-                  borderRadius: '10px',
-                  background: 'linear-gradient(135deg, #2563EB 0%, #4F46E5 100%)',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  boxShadow: '0 2px 8px rgba(79, 70, 229, 0.3)'
-                }}
-              >
-                <Sparkles size={13} /> {isSpeaking ? 'Re-announce' : 'Play Greeting'}
-              </button>
-
-              {isSpeaking && (
-                <button
-                  type="button"
-                  onClick={pause}
-                  style={{
-                    padding: '8px 12px',
-                    borderRadius: '10px',
-                    background: 'rgba(255, 255, 255, 0.08)',
-                    color: '#FFFFFF',
-                    border: 'none',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px'
-                  }}
-                >
-                  <Pause size={13} /> Pause
-                </button>
-              )}
-
-              {isPaused && (
-                <button
-                  type="button"
-                  onClick={resume}
-                  style={{
-                    padding: '8px 12px',
-                    borderRadius: '10px',
-                    background: 'rgba(74, 222, 128, 0.2)',
-                    color: '#4ADE80',
-                    border: 'none',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px'
-                  }}
-                >
-                  <Play size={13} /> Resume
-                </button>
-              )}
-
-              {(isSpeaking || isPaused) && (
-                <button
-                  type="button"
-                  onClick={stop}
-                  style={{
-                    padding: '8px 12px',
-                    borderRadius: '10px',
-                    background: 'rgba(239, 68, 68, 0.15)',
-                    color: '#EF4444',
-                    border: 'none',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px'
-                  }}
-                >
-                  <Square size={12} /> Stop
-                </button>
-              )}
-            </div>
-
-            {/* Quick Announcement Actions */}
-            <div style={{ padding: '14px 18px' }}>
-              <div style={{ fontSize: '11px', color: '#94A3B8', textTransform: 'uppercase', fontWeight: 700, marginBottom: '8px', letterSpacing: '0.04em' }}>
-                Quick Workmate Actions
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <button
-                  type="button"
-                  onClick={speakTaskSummary}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '9px 12px',
-                    borderRadius: '10px',
-                    background: 'rgba(255, 255, 255, 0.04)',
-                    border: '1px solid rgba(255, 255, 255, 0.06)',
-                    color: '#F1F5F9',
-                    fontSize: '12.5px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    transition: 'background 0.15s'
-                  }}
-                  onMouseEnter={e => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'}
-                  onMouseLeave={e => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'}
-                >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <MessageSquare size={14} color="#38BDF8" /> Read my task summary
-                  </span>
-                  <ChevronRight size={14} color="#64748B" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={speakDueToday}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '9px 12px',
-                    borderRadius: '10px',
-                    background: 'rgba(255, 255, 255, 0.04)',
-                    border: '1px solid rgba(255, 255, 255, 0.06)',
-                    color: '#F1F5F9',
-                    fontSize: '12.5px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    transition: 'background 0.15s'
-                  }}
-                  onMouseEnter={e => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'}
-                  onMouseLeave={e => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'}
-                >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Clock size={14} color="#FBBF24" /> What is due today?
-                  </span>
-                  <ChevronRight size={14} color="#64748B" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={speakOverdue}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '9px 12px',
-                    borderRadius: '10px',
-                    background: 'rgba(255, 255, 255, 0.04)',
-                    border: '1px solid rgba(255, 255, 255, 0.06)',
-                    color: '#F1F5F9',
-                    fontSize: '12.5px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    transition: 'background 0.15s'
-                  }}
-                  onMouseEnter={e => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'}
-                  onMouseLeave={e => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'}
-                >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <AlertTriangle size={14} color="#F87171" /> What tasks are overdue?
-                  </span>
-                  <ChevronRight size={14} color="#64748B" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={speakFocus}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '9px 12px',
-                    borderRadius: '10px',
-                    background: 'rgba(255, 255, 255, 0.04)',
-                    border: '1px solid rgba(255, 255, 255, 0.06)',
-                    color: '#F1F5F9',
-                    fontSize: '12.5px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    transition: 'background 0.15s'
-                  }}
-                  onMouseEnter={e => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'}
-                  onMouseLeave={e => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'}
-                >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Target size={14} color="#A78BFA" /> What should I focus on?
-                  </span>
-                  <ChevronRight size={14} color="#64748B" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={speakProgress}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '9px 12px',
-                    borderRadius: '10px',
-                    background: 'rgba(255, 255, 255, 0.04)',
-                    border: '1px solid rgba(255, 255, 255, 0.06)',
-                    color: '#F1F5F9',
-                    fontSize: '12.5px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    transition: 'background 0.15s'
-                  }}
-                  onMouseEnter={e => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'}
-                  onMouseLeave={e => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'}
-                >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <BarChart2 size={14} color="#34D399" /> Give me my work progress
-                  </span>
-                  <ChevronRight size={14} color="#64748B" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Footer (Pinned, Non-shrinking) */}
-          <div style={{
-            padding: '11px 18px',
-            borderTop: '1px solid rgba(255, 255, 255, 0.06)',
-            background: 'rgba(15, 23, 42, 0.85)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            fontSize: '11.5px',
-            color: '#94A3B8',
-            flexShrink: 0
-          }}>
-            <span>Web Speech Engine Active</span>
-            <button
-              type="button"
-              onClick={() => {
-                setIsOpen(false);
-                navigate('/profile');
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                background: 'transparent',
-                border: 'none',
-                color: '#38BDF8',
-                fontWeight: 600,
-                cursor: 'pointer',
-                fontSize: '11.5px'
-              }}
-            >
-              <Settings size={13} /> Voice Settings
-            </button>
-          </div>
-        </div>
+          onClose={() => {
+            stopListening();
+            setIsOpen(false);
+          }}
+        />
       )}
 
       {/* Global CSS for Keyframe Animations & Custom Scrollbar */}
@@ -603,9 +279,38 @@ export const JarvisAssistant = () => {
           0%, 100% { height: 6px; }
           50% { height: 22px; }
         }
+        @keyframes jarvisOrbSpin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+        @keyframes jarvisOrbPulse {
+          0%, 100% { transform: scale(1); opacity: 0.45; }
+          50% { transform: scale(1.06); opacity: 0.9; }
+        }
+        @keyframes jarvisSonar {
+          0% { transform: scale(0.95); opacity: 0.85; }
+          100% { transform: scale(1.28); opacity: 0; }
+        }
+        @keyframes jarvisDot {
+          0%, 80%, 100% { transform: scale(0.75); opacity: 0.4; }
+          40% { transform: scale(1.15); opacity: 1; }
+        }
         @keyframes jarvisPopup {
           0% { opacity: 0; transform: translateY(12px) scale(0.96); }
           100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .jarvis-anim {
+            animation: none !important;
+            transition: none !important;
+          }
+        }
+        .jarvis-dot-pulse {
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          background: #38BDF8;
+          animation: jarvisOrbPulse 1s ease-in-out infinite;
         }
         .jarvis-scroll::-webkit-scrollbar {
           width: 5px;
@@ -624,4 +329,10 @@ export const JarvisAssistant = () => {
     </>
   );
 };
+
+export const JarvisAssistant = () => (
+  <JarvisErrorBoundary>
+    <JarvisAssistantInner />
+  </JarvisErrorBoundary>
+);
 
