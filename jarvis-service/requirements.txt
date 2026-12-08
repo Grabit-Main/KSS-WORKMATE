@@ -1,4 +1,5 @@
 fastapi
-uvicorn
+uvicorn[standard]>=0.30
+gunicorn
 pydantic
 pydantic-settings
