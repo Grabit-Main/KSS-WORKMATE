@@ -25,5 +25,14 @@ class JarvisSettings(BaseSettings):
     def origins(self) -> list[str]:
         return [o.strip() for o in self.JARVIS_ALLOWED_ORIGINS.split(",") if o.strip()]
 
+    @property
+    def workmate_api_base(self) -> str:
+        clean = (self.WORKMATE_API_BASE_URL or "").strip().rstrip("/")
+        if not clean:
+            return "http://localhost:8000/api"
+        if clean.endswith("/api"):
+            return clean
+        return f"{clean}/api"
+
 
 jarvis_settings = JarvisSettings()

@@ -14,7 +14,7 @@ from config import jarvis_settings
 
 
 def _workmate_get(path: str, auth_header: str, params: dict[str, Any] | None = None) -> Any:
-    base = jarvis_settings.WORKMATE_API_BASE_URL.rstrip("/")
+    base = jarvis_settings.workmate_api_base
     url = f"{base}{path}"
     if params:
         clean_params = {k: v for k, v in params.items() if v is not None and v != ""}
@@ -46,6 +46,11 @@ def verify_workmate_user(auth_header: str) -> dict[str, Any]:
     if not auth_header or not auth_header.lower().startswith("bearer "):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing Workmate Bearer token.")
     user = _workmate_get("/auth/me", auth_header)
+    if isinstance(user, dict) and user.get("error"):
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Workmate verification error: {user['error']} (Check WORKMATE_API_BASE_URL in JARVIS Render env).",
+        )
     if not isinstance(user, dict) or not user.get("id"):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unable to verify Workmate user.")
     return user

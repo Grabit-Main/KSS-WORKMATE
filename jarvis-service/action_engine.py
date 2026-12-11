@@ -66,7 +66,7 @@ _PENDING_ACTIONS: Dict[str, Dict[str, Any]] = {}
 
 
 def _workmate_write(method: str, path: str, auth_header: str, body: Optional[dict] = None) -> Tuple[int, Any]:
-    base = jarvis_settings.WORKMATE_API_BASE_URL.rstrip("/")
+    base = jarvis_settings.workmate_api_base
     url = f"{base}{path}"
     data = json.dumps(body).encode("utf-8") if body is not None else None
     headers = {
