@@ -18,6 +18,41 @@ const resolveAuthAndBase = () => {
   return { token, baseUrl };
 };
 
+const formatJarvisHttpError = (err, fallbackMessage = 'JARVIS encountered an error processing your request.') => {
+  if (err.code === 'ECONNABORTED') {
+    return 'JARVIS took too long to respond. Please retry.';
+  }
+  if (!err.response) {
+    return 'Cannot reach the isolated JARVIS AI service. Please verify it is running and CORS is enabled.';
+  }
+
+  const status = err.response.status;
+  const detail = err.response.data?.detail || err.response.data?.message;
+
+  if (status === 404) {
+    return 'JARVIS API endpoint not found (404). Please verify VITE_JARVIS_API_URL points to your deployed JARVIS Render service.';
+  }
+  if (status === 401) {
+    return detail || 'Authentication failed (401). Please sign in again.';
+  }
+  if (status === 403) {
+    return detail || 'Access denied (403) by Workmate authorization rules.';
+  }
+  if (status === 429) {
+    return detail || 'Too many requests (429). Please wait a few seconds and retry.';
+  }
+  if (status === 503) {
+    return detail || 'JARVIS AI service is not configured yet (503 - missing AI provider key).';
+  }
+  if (status === 502 || status === 504) {
+    return detail || `AI provider gateway error (${status}). Please retry shortly.`;
+  }
+  if (status >= 500) {
+    return detail || `JARVIS server error (${status}). Please retry shortly.`;
+  }
+  return detail || fallbackMessage;
+};
+
 export const sendJarvisChatMessage = async ({
   message,
   conversationId,
@@ -53,37 +88,12 @@ export const sendJarvisChatMessage = async ({
     );
     return res.data;
   } catch (err) {
-    if (err.code === 'ECONNABORTED') {
-      throw new Error('JARVIS took too long to respond. Please retry.');
-    }
-    const status = err.response?.status;
-    const detail = err.response?.data?.detail;
-    if (status === 401) {
-      throw new Error(detail || 'Authentication failed. Please sign in again.');
-    }
-    if (status === 429) {
-      throw new Error(detail || 'Too many requests. Please wait a few seconds and retry.');
-    }
-    if (status === 503) {
-      throw new Error(
-        detail || 'JARVIS AI service is not configured yet (missing AI provider key).'
-      );
-    }
-    if (!err.response) {
-      throw new Error(
-        'Cannot reach the isolated JARVIS AI service. Please ensure jarvis-service is running.'
-      );
-    }
-    throw new Error(detail || 'JARVIS encountered an error processing your request.');
+    throw new Error(formatJarvisHttpError(err));
   }
 };
 
 export const confirmJarvisAction = async (actionId) => {
-  const token = localStorage.getItem('access_token');
-  if (!token) {
-    throw new Error('Your Workmate session has expired. Please sign in again.');
-  }
-  const baseUrl = getJarvisApiBaseUrl();
+  const { token, baseUrl } = resolveAuthAndBase();
   try {
     const res = await axios.post(
       `${baseUrl}/action/confirm`,
@@ -98,17 +108,12 @@ export const confirmJarvisAction = async (actionId) => {
     );
     return res.data;
   } catch (err) {
-    const detail = err.response?.data?.detail || err.response?.data?.message;
-    throw new Error(detail || 'Failed to execute confirmed action.');
+    throw new Error(formatJarvisHttpError(err, 'Failed to execute confirmed action.'));
   }
 };
 
 export const cancelJarvisAction = async (actionId) => {
-  const token = localStorage.getItem('access_token');
-  if (!token) {
-    throw new Error('Your Workmate session has expired. Please sign in again.');
-  }
-  const baseUrl = getJarvisApiBaseUrl();
+  const { token, baseUrl } = resolveAuthAndBase();
   try {
     const res = await axios.post(
       `${baseUrl}/action/cancel`,
@@ -123,62 +128,61 @@ export const cancelJarvisAction = async (actionId) => {
     );
     return res.data;
   } catch (err) {
-    const detail = err.response?.data?.detail || err.response?.data?.message;
-    throw new Error(detail || 'Failed to cancel pending action.');
+    throw new Error(formatJarvisHttpError(err, 'Failed to cancel pending action.'));
   }
 };
 
 export const fetchProactiveInsights = async ({ tzOffsetMinutes = 0, prefs = null } = {}) => {
-  const token = localStorage.getItem('access_token');
-  if (!token) {
-    throw new Error('Your Workmate session has expired. Please sign in again.');
+  const { token, baseUrl } = resolveAuthAndBase();
+  try {
+    const res = await axios.post(
+      `${baseUrl}/proactive/insights`,
+      { tz_offset_minutes: tzOffsetMinutes, prefs },
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        timeout: JARVIS_REQUEST_TIMEOUT_MS,
+      }
+    );
+    return res.data;
+  } catch (err) {
+    throw new Error(formatJarvisHttpError(err, 'Unable to load proactive insights.'));
   }
-  const baseUrl = getJarvisApiBaseUrl();
-  const res = await axios.post(
-    `${baseUrl}/proactive/insights`,
-    { tz_offset_minutes: tzOffsetMinutes, prefs },
-    {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      timeout: JARVIS_REQUEST_TIMEOUT_MS,
-    }
-  );
-  return res.data;
 };
 
 export const updateProactiveAlertState = async ({ alertId, action, snoozeMinutes = 60 }) => {
-  const token = localStorage.getItem('access_token');
-  if (!token) {
-    throw new Error('Your Workmate session has expired. Please sign in again.');
+  const { token, baseUrl } = resolveAuthAndBase();
+  try {
+    const res = await axios.post(
+      `${baseUrl}/proactive/alert/state`,
+      { alert_id: alertId, action, snooze_minutes: snoozeMinutes },
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        timeout: JARVIS_REQUEST_TIMEOUT_MS,
+      }
+    );
+    return res.data;
+  } catch (err) {
+    throw new Error(formatJarvisHttpError(err, 'Unable to update alert state.'));
   }
-  const baseUrl = getJarvisApiBaseUrl();
-  const res = await axios.post(
-    `${baseUrl}/proactive/alert/state`,
-    { alert_id: alertId, action, snooze_minutes: snoozeMinutes },
-    {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      timeout: JARVIS_REQUEST_TIMEOUT_MS,
-    }
-  );
-  return res.data;
 };
 
 export const fetchJarvisRoleProfile = async () => {
-  const token = localStorage.getItem('access_token');
-  if (!token) {
-    throw new Error('Your Workmate session has expired. Please sign in again.');
+  const { token, baseUrl } = resolveAuthAndBase();
+  try {
+    const res = await axios.get(`${baseUrl}/role/profile`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      timeout: JARVIS_REQUEST_TIMEOUT_MS,
+    });
+    return res.data;
+  } catch (err) {
+    throw new Error(formatJarvisHttpError(err, 'Unable to load JARVIS role profile.'));
   }
-  const baseUrl = getJarvisApiBaseUrl();
-  const res = await axios.get(`${baseUrl}/role/profile`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-    timeout: JARVIS_REQUEST_TIMEOUT_MS,
-  });
-  return res.data;
 };

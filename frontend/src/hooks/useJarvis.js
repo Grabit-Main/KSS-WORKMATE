@@ -396,7 +396,8 @@ export const useJarvis = () => {
     }
   }, [pendingAction, isExecutingAction, appendAssistantMessage]);
 
-  const sendMessage = useCallback(async (rawText) => {
+  const sendMessage = useCallback(async (rawText, options = {}) => {
+    const isRetry = Boolean(options?.isRetry);
     if (!userId || inFlightRef.current || isExecutingAction) return;
     const clean = sanitizeText(rawText);
     if (!clean) return;
@@ -429,27 +430,37 @@ export const useJarvis = () => {
 
     const detectedLang = detectLanguageHint(clean);
     const nextTopic = inferTopic(clean, session.topic);
-    const userMsg = {
-      id: `u-${Date.now()}`,
-      role: 'user',
-      content: clean,
-      timestamp: new Date().toISOString(),
-    };
+    const lastMsg = session.messages[session.messages.length - 1];
+    const shouldSkipAppend = isRetry && lastMsg?.role === 'user' && lastMsg?.content === clean;
 
-    const updatedWithUser = {
-      ...session,
-      topic: nextTopic,
-      languageHint: detectedLang,
-      messages: [...session.messages, userMsg],
-    };
-    setSession(updatedWithUser);
-    saveConversationSession(userId, updatedWithUser);
+    const historyForApi = shouldSkipAppend ? session.messages.slice(0, -1) : session.messages;
+    const updatedWithUser = shouldSkipAppend
+      ? { ...session, topic: nextTopic, languageHint: detectedLang }
+      : {
+          ...session,
+          topic: nextTopic,
+          languageHint: detectedLang,
+          messages: [
+            ...session.messages,
+            {
+              id: `u-${Date.now()}`,
+              role: 'user',
+              content: clean,
+              timestamp: new Date().toISOString(),
+            },
+          ],
+        };
+
+    if (!shouldSkipAppend) {
+      setSession(updatedWithUser);
+      saveConversationSession(userId, updatedWithUser);
+    }
 
     try {
       const res = await sendJarvisChatMessage({
         message: clean,
         conversationId: updatedWithUser.conversationId,
-        messages: session.messages,
+        messages: historyForApi,
         topic: nextTopic,
         languageHint: detectedLang,
       });
@@ -556,7 +567,7 @@ export const useJarvis = () => {
 
   const retryLastMessage = useCallback(() => {
     if (lastFailedMessageRef.current && !inFlightRef.current) {
-      sendMessage(lastFailedMessageRef.current);
+      sendMessage(lastFailedMessageRef.current, { isRetry: true });
     }
   }, [sendMessage]);
 
