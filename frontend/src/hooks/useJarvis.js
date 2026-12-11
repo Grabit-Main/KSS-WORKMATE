@@ -191,41 +191,6 @@ export const useJarvis = () => {
     refreshData();
   }, [refreshData]);
 
-  // Automatic greeting on initial login / session start
-  useEffect(() => {
-    if (!userId || !dataLoaded || !user) return;
-
-    const currentPrefs = prefsRef.current;
-    if (!currentPrefs.enabled || !currentPrefs.autoGreeting) return;
-    if (isQuietHours(currentPrefs)) return;
-
-    // Check if greeting was already spoken in this session
-    if (hasReceivedSessionGreeting(userId)) {
-      return;
-    }
-
-    // Delay slightly so layout & UI animate smoothly before voice begins
-    const timer = setTimeout(async () => {
-      const isFirst = !hasCompletedIntro(userId);
-      const greetingText = generateGreetingSpeech({
-        user,
-        isFirstTime: isFirst,
-        tasks: tasksRef.current,
-        projects: projectsRef.current
-      });
-
-      try {
-        await jarvisSpeak(greetingText, {}, userId);
-        markIntroCompleted(userId);
-        markSessionGreetingDelivered(userId);
-      } catch (err) {
-        console.log('[Jarvis] Auto-greeting deferred or rejected by browser autoplay policy.');
-      }
-    }, 1800);
-
-    return () => clearTimeout(timer);
-  }, [userId, dataLoaded, user]);
-
   // Periodic deadline reminder check (runs every 10 minutes)
   useEffect(() => {
     if (!userId || !prefs.enabled || !prefs.deadlineReminders) return;
