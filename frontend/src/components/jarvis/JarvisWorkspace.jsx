@@ -204,19 +204,23 @@ export const JarvisWorkspace = ({
           ) : (
             <div
               style={{
-                width: '30px',
-                height: '30px',
+                width: '32px',
+                height: '32px',
                 borderRadius: '9px',
-                background: 'rgba(56, 189, 248, 0.14)',
-                border: '1px solid rgba(56, 189, 248, 0.32)',
+                background: 'rgba(255, 255, 255, 0.94)',
+                border: '1px solid rgba(56, 189, 248, 0.4)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#38BDF8',
+                padding: '3px',
                 flexShrink: 0,
               }}
             >
-              <Sparkles size={15} />
+              <img
+                src="/jarvis-header-logo.png"
+                alt="JARVIS"
+                style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+              />
             </div>
           )}
 
