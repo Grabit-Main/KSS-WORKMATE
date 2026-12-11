@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { Volume2, AlertCircle, RefreshCw, Sparkles, Mic, X, ShieldCheck, Check, Ban } from 'lucide-react';
+import { Volume2, AlertCircle, RefreshCw, Mic, X, ShieldCheck, Check, Ban } from 'lucide-react';
+import { JarvisOrb } from './JarvisOrb';
 
 const formatTime = (iso) => {
   if (!iso) return '';
@@ -150,6 +151,10 @@ export const JarvisMessageList = ({
   onDismissMicError,
   onSpeakReply,
   userName = 'You',
+  assistantState = 'idle',
+  quickActions = [],
+  onSelectPrompt,
+  isMobile = false,
 }) => {
   const bottomRef = useRef(null);
 
@@ -173,38 +178,110 @@ export const JarvisMessageList = ({
       {messages.length === 0 && !isThinking && !isListening && (
         <div
           style={{
-            margin: 'auto',
-            textAlign: 'center',
-            maxWidth: '380px',
-            padding: '20px 14px',
-            color: '#94A3B8',
+            margin: 'auto 0',
+            width: '100%',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: isMobile ? '18px' : '24px',
+            padding: isMobile ? '8px 4px' : '8px 14px',
           }}
         >
-          <div
-            style={{
-              width: '40px',
-              height: '40px',
-              margin: '0 auto 10px',
-              borderRadius: '12px',
-              background: 'rgba(56, 189, 248, 0.12)',
-              border: '1px solid rgba(56, 189, 248, 0.25)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#38BDF8',
-            }}
-          >
-            <Sparkles size={18} />
+          {/* Top-left Personalized Greeting matching Reference */}
+          <div style={{ textAlign: 'left', paddingLeft: isMobile ? '4px' : '8px' }}>
+            <div style={{ fontSize: isMobile ? '22px' : '28px', fontWeight: 700, lineHeight: 1.22, color: '#F8FAFC', letterSpacing: '-0.02em' }}>
+              Hello, <span style={{ color: '#60A5FA' }}>{userName}!</span> <span>👋</span>
+            </div>
+            <div style={{ fontSize: isMobile ? '18px' : '24px', fontWeight: 600, lineHeight: 1.28, color: '#E2E8F0', marginTop: '4px', letterSpacing: '-0.015em' }}>
+              How can I help you today?
+            </div>
           </div>
-          <div style={{ fontSize: '14px', fontWeight: 700, color: '#E2E8F0', marginBottom: '6px' }}>
-            JARVIS – Your Personal Workmate AI Assistant
-          </div>
-          <div style={{ fontSize: '12.5px', lineHeight: 1.55, color: '#94A3B8' }}>
-            Ask by voice or text about your tasks, deadlines, projects, workload, or team status in{' '}
-            <strong style={{ color: '#38BDF8' }}>English</strong>,{' '}
-            <strong style={{ color: '#38BDF8' }}>Hindi</strong>, or{' '}
-            <strong style={{ color: '#38BDF8' }}>Hinglish</strong>.
-          </div>
+
+          {/* Central Glowing AI Orb + 4 Symmetrical Floating Prompt Cards */}
+          {(() => {
+            const heroPrompts = quickActions.slice(0, 4);
+            const leftPrompts = heroPrompts.slice(0, 2);
+            const rightPrompts = heroPrompts.slice(2, 4);
+
+            const renderBubbleCard = (act, align = 'left') => (
+              <button
+                key={act.label}
+                type="button"
+                onClick={() => onSelectPrompt?.(act.prompt)}
+                style={{
+                  width: '100%',
+                  maxWidth: isMobile ? 'none' : '210px',
+                  padding: '12px 15px',
+                  borderRadius: '14px',
+                  background: 'rgba(255, 255, 255, 0.05)',
+                  border: '1px solid rgba(148, 163, 184, 0.16)',
+                  boxShadow: '0 8px 24px rgba(0, 0, 0, 0.28)',
+                  backdropFilter: 'blur(12px)',
+                  color: '#E2E8F0',
+                  fontSize: '12.5px',
+                  fontWeight: 500,
+                  lineHeight: 1.4,
+                  textAlign: align,
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease',
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.borderColor = 'rgba(56, 189, 248, 0.5)';
+                  e.currentTarget.style.background = 'rgba(56, 189, 248, 0.1)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.borderColor = 'rgba(148, 163, 184, 0.16)';
+                  e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)';
+                }}
+              >
+                {act.prompt}
+              </button>
+            );
+
+            if (isMobile) {
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '18px' }}>
+                  <div style={{ padding: '14px', borderRadius: '50%', boxShadow: '0 0 55px rgba(37, 99, 235, 0.35)' }}>
+                    <JarvisOrb state={assistantState} size={104} />
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', width: '100%' }}>
+                    {heroPrompts.map((act) => renderBubbleCard(act, 'left'))}
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr auto 1fr',
+                  alignItems: 'center',
+                  gap: '18px',
+                  padding: '6px 0',
+                }}
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '18px' }}>
+                  {leftPrompts.map((act) => renderBubbleCard(act, 'left'))}
+                </div>
+
+                <div
+                  style={{
+                    position: 'relative',
+                    padding: '16px',
+                    borderRadius: '50%',
+                    background: 'radial-gradient(circle, rgba(37, 99, 235, 0.26) 0%, rgba(56, 189, 248, 0.06) 60%, transparent 75%)',
+                    boxShadow: '0 0 60px rgba(37, 99, 235, 0.32)',
+                  }}
+                >
+                  <JarvisOrb state={assistantState} size={136} />
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '18px' }}>
+                  {rightPrompts.map((act) => renderBubbleCard(act, 'left'))}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 
