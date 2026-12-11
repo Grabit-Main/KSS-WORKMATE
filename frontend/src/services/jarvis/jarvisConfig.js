@@ -38,4 +38,4 @@ export const getJarvisApiBaseUrl = () => {
 };
 
 export const JARVIS_MAX_CONTEXT_TURNS = 10;
-export const JARVIS_REQUEST_TIMEOUT_MS = 28000;
+export const JARVIS_REQUEST_TIMEOUT_MS = 45000;

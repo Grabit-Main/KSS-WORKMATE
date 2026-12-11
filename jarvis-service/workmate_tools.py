@@ -21,25 +21,28 @@ def _workmate_get(path: str, auth_header: str, params: dict[str, Any] | None = N
         if clean_params:
             url = f"{url}?{urllib.parse.urlencode(clean_params)}"
 
-    req = urllib.request.Request(
-        url,
-        headers={
-            "Authorization": auth_header,
-            "Accept": "application/json",
-        },
-        method="GET",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=12) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        if exc.code == 401:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired Workmate session.")
-        if exc.code == 403:
-            return {"error": "Access denied by Workmate authorization rules.", "status_code": 403}
-        return {"error": f"Workmate API returned HTTP {exc.code}.", "status_code": exc.code}
-    except Exception as exc:
-        return {"error": f"Could not reach Workmate API: {exc}"}
+    for attempt in range(2):
+        req = urllib.request.Request(
+            url,
+            headers={
+                "Authorization": auth_header,
+                "Accept": "application/json",
+            },
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if exc.code == 401:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired Workmate session.")
+            if exc.code == 403:
+                return {"error": "Access denied by Workmate authorization rules.", "status_code": 403}
+            return {"error": f"Workmate API returned HTTP {exc.code}.", "status_code": exc.code}
+        except Exception as exc:
+            if attempt == 0 and ("timed out" in str(exc).lower() or isinstance(exc, TimeoutError)):
+                continue
+            return {"error": f"Could not reach Workmate API: {exc}"}
 
 
 def verify_workmate_user(auth_header: str) -> dict[str, Any]:

@@ -15,7 +15,7 @@ class JarvisSettings(BaseSettings):
 
     JARVIS_RATE_LIMIT_MAX_REQUESTS: int = 30
     JARVIS_RATE_LIMIT_WINDOW_SECONDS: int = 60
-    JARVIS_REQUEST_TIMEOUT_SECONDS: int = 25
+    JARVIS_REQUEST_TIMEOUT_SECONDS: int = 45
 
     class Config:
         env_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
