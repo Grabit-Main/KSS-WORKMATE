@@ -3,7 +3,10 @@ Read-Only Workmate API Client & Tool Executor for JARVIS 2.0
 Forwards the authenticated user's own Bearer JWT to existing Workmate endpoints.
 Never bypasses Workmate RBAC and never performs write operations in M2.
 """
+import hashlib
 import json
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -12,37 +15,63 @@ from typing import Any
 from fastapi import HTTPException, status
 from config import jarvis_settings
 
+_CACHE_LOCK = threading.Lock()
+_GET_CACHE: dict[tuple[str, str, str], tuple[float, Any]] = {}
+_GET_CACHE_TTL_SECONDS = 60
+
+
+def _token_key(auth_header: str) -> str:
+    return hashlib.sha256((auth_header or "").encode("utf-8")).hexdigest()
+
+
+def invalidate_workmate_cache(auth_header: str) -> None:
+    tkey = _token_key(auth_header)
+    with _CACHE_LOCK:
+        stale = [k for k in _GET_CACHE if k[0] == tkey]
+        for k in stale:
+            _GET_CACHE.pop(k, None)
+
 
 def _workmate_get(path: str, auth_header: str, params: dict[str, Any] | None = None) -> Any:
     base = jarvis_settings.workmate_api_base
     url = f"{base}{path}"
+    qs = ""
     if params:
         clean_params = {k: v for k, v in params.items() if v is not None and v != ""}
         if clean_params:
-            url = f"{url}?{urllib.parse.urlencode(clean_params)}"
+            qs = urllib.parse.urlencode(clean_params)
+            url = f"{url}?{qs}"
 
-    for attempt in range(2):
-        req = urllib.request.Request(
-            url,
-            headers={
-                "Authorization": auth_header,
-                "Accept": "application/json",
-            },
-            method="GET",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=25) as resp:
-                return json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            if exc.code == 401:
-                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired Workmate session.")
-            if exc.code == 403:
-                return {"error": "Access denied by Workmate authorization rules.", "status_code": 403}
-            return {"error": f"Workmate API returned HTTP {exc.code}.", "status_code": exc.code}
-        except Exception as exc:
-            if attempt == 0 and ("timed out" in str(exc).lower() or isinstance(exc, TimeoutError)):
-                continue
-            return {"error": f"Could not reach Workmate API: {exc}"}
+    cache_key = (_token_key(auth_header), path, qs)
+    now = time.monotonic()
+    with _CACHE_LOCK:
+        cached = _GET_CACHE.get(cache_key)
+        if cached and (now - cached[0]) < _GET_CACHE_TTL_SECONDS:
+            return cached[1]
+
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": auth_header,
+            "Accept": "application/json",
+            "User-Agent": "KSS-Workmate-JARVIS/2.0",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            with _CACHE_LOCK:
+                _GET_CACHE[cache_key] = (time.monotonic(), data)
+            return data
+    except urllib.error.HTTPError as exc:
+        if exc.code == 401:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired Workmate session.")
+        if exc.code == 403:
+            return {"error": "Access denied by Workmate authorization rules.", "status_code": 403}
+        return {"error": f"Workmate API returned HTTP {exc.code}.", "status_code": exc.code}
+    except Exception as exc:
+        return {"error": f"Could not reach Workmate API: {exc}"}
 
 
 def verify_workmate_user(auth_header: str) -> dict[str, Any]:

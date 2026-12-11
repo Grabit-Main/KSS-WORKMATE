@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from config import jarvis_settings
 from security import sanitize_user_text
-from workmate_tools import _workmate_get, _summarize_task
+from workmate_tools import _workmate_get, _summarize_task, invalidate_workmate_cache
 
 ACTION_TTL_SECONDS = 300  # 5 minutes confirmation window
 
@@ -72,14 +72,16 @@ def _workmate_write(method: str, path: str, auth_header: str, body: Optional[dic
     headers = {
         "Authorization": auth_header,
         "Accept": "application/json",
+        "User-Agent": "KSS-Workmate-JARVIS/2.0",
     }
     if data is not None:
         headers["Content-Type"] = "application/json"
 
     req = urllib.request.Request(url, data=data, headers=headers, method=method.upper())
     try:
-        with urllib.request.urlopen(req, timeout=25) as resp:
+        with urllib.request.urlopen(req, timeout=20) as resp:
             raw = resp.read().decode("utf-8")
+            invalidate_workmate_cache(auth_header)
             return resp.status, json.loads(raw) if raw else {}
     except urllib.error.HTTPError as exc:
         raw_err = ""
