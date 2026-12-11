@@ -32,7 +32,7 @@ def _http_post_json(url: str, headers: dict[str, str], payload: dict[str, Any], 
 
 def _run_gemini(system_prompt: str, history: list[dict[str, str]], user_message: str, auth_header: str, user: dict[str, Any]) -> dict[str, Any]:
     api_key = jarvis_settings.JARVIS_AI_API_KEY
-    model = jarvis_settings.JARVIS_AI_MODEL or "gemini-2.5-flash"
+    model = jarvis_settings.JARVIS_AI_MODEL or "gemini-3.5-flash-lite"
     base = (jarvis_settings.JARVIS_AI_BASE_URL or "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
     url = f"{base}/models/{model}:generateContent?key={api_key}"
 

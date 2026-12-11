@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings
 class JarvisSettings(BaseSettings):
     JARVIS_AI_PROVIDER: str = "gemini"
     JARVIS_AI_API_KEY: str = ""
-    JARVIS_AI_MODEL: str = "gemini-2.5-flash"
+    JARVIS_AI_MODEL: str = "gemini-3.5-flash-lite"
     JARVIS_AI_BASE_URL: str = ""
 
     WORKMATE_API_BASE_URL: str = "http://localhost:8000/api"
