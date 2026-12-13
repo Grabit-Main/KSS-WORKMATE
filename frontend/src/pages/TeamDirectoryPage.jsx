@@ -1079,7 +1079,8 @@ const TeamDirectoryPage = () => {
         }
         @media (min-width: 1120px) {
           .team-directory-grid-layout {
-            grid-template-columns: repeat(5, minmax(0, 1fr));
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 24px;
           }
         }
         .team-directory-grid-layout.list-view-mode {
