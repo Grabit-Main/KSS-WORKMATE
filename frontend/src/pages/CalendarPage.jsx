@@ -232,12 +232,15 @@ export default function CalendarPage() {
   // Active View Mode: 'week' | 'holidays'
   const [viewMode, setViewMode] = useState('week');
 
-  // Active Selected Date (Default: Today's date - Oct 24, 2026)
-  const [selectedDate, setSelectedDate] = useState(new Date(2026, 9, 24));
+  // Active Selected Date (Default: Today's actual date)
+  const [selectedDate, setSelectedDate] = useState(() => new Date());
 
-  // Today Popup State (Third Image Calendar Popup)
+  // Today Popup State (Calendar Popup)
   const [showTodayPopup, setShowTodayPopup] = useState(false);
-  const [popupMonth, setPopupMonth] = useState(new Date(2026, 9, 1));
+  const [popupMonth, setPopupMonth] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
   const popupRef = useRef(null);
 
   // Close popup on click outside
@@ -723,7 +726,9 @@ export default function CalendarPage() {
         <div style={{ position: 'relative' }} ref={popupRef}>
           <button
             onClick={() => {
-              setSelectedDate(new Date(2026, 9, 24));
+              const now = new Date();
+              setSelectedDate(now);
+              setPopupMonth(new Date(now.getFullYear(), now.getMonth(), 1));
               setShowTodayPopup(prev => !prev);
             }}
             style={{
@@ -1199,7 +1204,7 @@ export default function CalendarPage() {
                 color: '#0F172A',
                 margin: 0
               }}>
-                {selectedDateStr === '2026-10-24' || selectedDateStr === formatDateKey(new Date()) ? "Today's Agenda" : "Selected Day's Agenda"}
+                {selectedDateStr === formatDateKey(new Date()) ? "Today's Agenda" : "Selected Day's Agenda"}
               </h3>
 
               <div style={{
