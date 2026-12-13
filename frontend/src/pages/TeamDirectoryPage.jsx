@@ -390,217 +390,296 @@ const TeamDirectoryPage = () => {
     const kpiScore = getEmpKpiPercentage(emp);
     const empStatus = getEmpStatus(emp);
     const isSelected = selectedEmp?.id === emp.id;
-    const initialLetter = empName ? empName.trim()[0].toUpperCase() : (isAdmin ? 'A' : 'E');
+
+    // 2-letter initials for front ID badge (e.g. "DK", "SR", "PP")
+    const nameParts = (empName || '').trim().split(/\s+/).filter(Boolean);
+    const initials = nameParts.length >= 2
+      ? `${nameParts[0][0]}${nameParts[1][0]}`.toUpperCase()
+      : (nameParts[0]?.slice(0, 2).toUpperCase() || (isAdmin ? 'AD' : 'EM'));
+
+    // Deterministic subtle lavender/periwinkle gradient palette matching reference image
+    const frontGradients = [
+      'linear-gradient(180deg, #B8C4FF 0%, #A9A6F8 58%, #5B3DC4 82%, #2B1068 100%)',
+      'linear-gradient(180deg, #C7CEFF 0%, #A8B5FA 56%, #5645C7 82%, #2B1266 100%)',
+      'linear-gradient(180deg, #E2D5FF 0%, #C4AEFF 56%, #7E56DC 82%, #3A1478 100%)',
+      'linear-gradient(180deg, #BAD0FF 0%, #A3B5F8 58%, #5B40C9 82%, #2D106B 100%)',
+      'linear-gradient(180deg, #D5DCFF 0%, #B3B8FA 58%, #6349CE 82%, #30126B 100%)',
+    ];
+    const hashVal = String(emp.id || empName || '').split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+    const frontBg = frontGradients[hashVal % frontGradients.length];
+
+    // Deterministic barcode bar pattern for back face
+    const barcodeBars = Array.from({ length: 42 }, (_, idx) => ((hashVal + idx * 17) % 3 === 0 ? 3 : ((idx + hashVal) % 2 === 0 ? 2 : 1)));
+
+    const handleCardClick = () => {
+      if (canViewDetailedProfile) {
+        setSelectedEmp(emp);
+      } else if (isDeveloper) {
+        setModalEmployee(emp);
+        setIsModalOpen(true);
+      }
+    };
+
+    // Preserve compact horizontal layout when user toggles List View
+    if (viewMode === 'list' && !isAdmin) {
+      return (
+        <div
+          key={emp.id}
+          onClick={handleCardClick}
+          style={{
+            background: '#FFFFFF',
+            borderRadius: '14px',
+            border: isSelected ? '1.5px solid #6366F1' : '1px solid #E2E8F0',
+            padding: '12px 18px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '16px',
+            cursor: (canViewDetailedProfile || isDeveloper) ? 'pointer' : 'default',
+            boxShadow: '0 2px 8px rgba(0, 0, 0, 0.03)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+            {emp.avatar_url ? (
+              <img src={emp.avatar_url} alt={empName} style={{ width: '42px', height: '42px', borderRadius: '50%', objectFit: 'cover' }} />
+            ) : (
+              <div style={{ width: '42px', height: '42px', borderRadius: '50%', background: 'linear-gradient(135deg, #6366F1, #4F46E5)', color: '#FFF', fontSize: '15px', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                {initials}
+              </div>
+            )}
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '14px', fontWeight: 700, color: '#0F172A' }}>{empName}</div>
+              <div style={{ fontSize: '12px', color: '#64748B' }}>{empRole}</div>
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '18px', flexShrink: 0 }}>
+            <span style={{ fontSize: '12px', fontWeight: 700, color: '#0F172A' }}>Projects: {projectsCount}</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12px', fontWeight: 600, color: '#1E293B' }}>
+              <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: empStatus.color }} />
+              {empStatus.label}
+            </span>
+          </div>
+        </div>
+      );
+    }
 
     return (
       <div
         key={emp.id}
-        onClick={() => {
-          if (canViewDetailedProfile) {
-            setSelectedEmp(emp);
-          } else if (isDeveloper) {
-            setModalEmployee(emp);
-            setIsModalOpen(true);
-          }
-        }}
+        className="td-flip-card"
+        onClick={handleCardClick}
         style={{
-          background: '#FFFFFF',
-          borderRadius: '16px',
-          border: isSelected ? '1.5px solid #6366F1' : '1px solid #E2E8F0',
-          padding: '16px 18px',
-          boxShadow: isSelected
-            ? '0 0 0 2px rgba(99, 102, 241, 0.15), 0 4px 12px rgba(0, 0, 0, 0.04)'
-            : '0 2px 8px rgba(0, 0, 0, 0.03)',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
           cursor: (canViewDetailedProfile || isDeveloper) ? 'pointer' : 'default',
-          transition: 'all 0.2s ease',
-          position: 'relative',
-          height: '100%',
-          boxSizing: 'border-box'
-        }}
-        onMouseEnter={(e) => {
-          if (canViewDetailedProfile || isDeveloper) {
-            e.currentTarget.style.transform = 'translateY(-2px)';
-            e.currentTarget.style.boxShadow = '0 8px 20px rgba(85, 81, 255, 0.08)';
-            if (!isSelected) e.currentTarget.style.borderColor = '#C7D2FE';
-          }
-        }}
-        onMouseLeave={(e) => {
-          if (canViewDetailedProfile || isDeveloper) {
-            e.currentTarget.style.transform = 'translateY(0)';
-            e.currentTarget.style.boxShadow = isSelected
-              ? '0 0 0 2px rgba(99, 102, 241, 0.15), 0 4px 12px rgba(0, 0, 0, 0.04)'
-              : '0 2px 8px rgba(0, 0, 0, 0.03)';
-            if (!isSelected) e.currentTarget.style.borderColor = '#E2E8F0';
-          }
         }}
       >
-        {/* Upper Section */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'flex-start',
-          gap: '12px',
-          marginBottom: '14px',
-          flex: 1
-        }}>
-          {/* Left: Avatar with Online/Offline Status Indicator */}
-          <div style={{ position: 'relative', flexShrink: 0 }}>
+        <div className="td-flip-inner">
+          {/* FRONT FACE – Reference ID Badge Design */}
+          <div
+            className="td-flip-face td-flip-front"
+            style={{
+              background: frontBg,
+              border: isSelected ? '3px solid #6366F1' : '3px solid #FFFFFF',
+              boxShadow: isSelected
+                ? '0 0 0 3px rgba(99, 102, 241, 0.28), 0 12px 26px rgba(59, 7, 100, 0.22)'
+                : '0 10px 24px rgba(59, 7, 100, 0.14)',
+            }}
+          >
+            {/* Lanyard slot */}
+            <div className="td-lanyard-slot" />
+
+            {/* Employee Photo or Bold Center Initials */}
             {emp.avatar_url ? (
               <img
                 src={emp.avatar_url}
                 alt={empName}
                 style={{
-                  width: '46px',
-                  height: '46px',
-                  borderRadius: '50%',
+                  position: 'absolute',
+                  inset: 0,
+                  width: '100%',
+                  height: '100%',
                   objectFit: 'cover',
-                  border: '2px solid #FFFFFF',
-                  boxShadow: '0 2px 6px rgba(0,0,0,0.06)'
+                  objectPosition: 'center top',
+                  display: 'block',
+                  zIndex: 0,
                 }}
               />
             ) : (
-              <div style={{
-                width: '46px',
-                height: '46px',
-                borderRadius: '50%',
-                background: isAdmin
-                  ? 'linear-gradient(135deg, #7C3AED 0%, #6D28D9 100%)'
-                  : 'linear-gradient(135deg, #6366F1 0%, #4F46E5 100%)',
-                color: '#FFFFFF',
-                fontSize: '18px',
-                fontWeight: 700,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: isAdmin
-                  ? '0 2px 6px rgba(124, 58, 237, 0.25)'
-                  : '0 2px 6px rgba(85, 81, 255, 0.2)'
-              }}>
-                {initialLetter}
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  paddingBottom: '48px',
+                  fontSize: '42px',
+                  fontWeight: 800,
+                  letterSpacing: '0.02em',
+                  color: '#3B0764',
+                  userSelect: 'none',
+                  zIndex: 1,
+                }}
+              >
+                {initials}
               </div>
             )}
-            {/* Status Dot */}
-            <span style={{
-              position: 'absolute',
-              bottom: '1px',
-              right: '1px',
-              width: '10px',
-              height: '10px',
-              borderRadius: '50%',
-              background: empStatus.color,
-              border: '2px solid #FFFFFF'
-            }} />
+
+            {/* Bottom Scrim + Name & Role */}
+            <div
+              style={{
+                position: 'absolute',
+                left: 0,
+                right: 0,
+                bottom: 0,
+                padding: '44px 16px 16px',
+                background: 'linear-gradient(180deg, rgba(43, 16, 104, 0) 0%, rgba(43, 16, 104, 0.82) 55%, rgba(28, 12, 72, 0.96) 100%)',
+                zIndex: 2,
+                textAlign: 'left',
+              }}
+            >
+              <div
+                style={{
+                  fontSize: '15px',
+                  fontWeight: 700,
+                  color: '#FFFFFF',
+                  lineHeight: 1.25,
+                  marginBottom: '2px',
+                  display: '-webkit-box',
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: 'vertical',
+                  overflow: 'hidden',
+                }}
+              >
+                {empName}
+              </div>
+              <div
+                style={{
+                  fontSize: '11.5px',
+                  fontWeight: 500,
+                  color: 'rgba(238, 242, 255, 0.92)',
+                  lineHeight: 1.3,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {empRole}
+              </div>
+            </div>
           </div>
 
-          {/* Name, Designation & Department Badge */}
-          <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
-            <h4 style={{
-              fontSize: '14.5px',
-              fontWeight: 700,
-              color: '#0F172A',
-              margin: '0 0 2px 0',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis'
-            }}>
-              {empName}
-            </h4>
-            <p style={{
-              fontSize: '12px',
-              color: '#64748B',
-              margin: '0 0 6px 0',
-              fontWeight: 500,
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis'
-            }}>
-              {empRole}
-            </p>
-            <div>
-              <span style={{
-                fontSize: '10.5px',
-                fontWeight: 600,
-                padding: '2.5px 8px',
-                borderRadius: '6px',
-                background: tagStyle.bg,
-                color: tagStyle.color,
-                border: tagStyle.border || 'none',
-                display: 'inline-block',
-                whiteSpace: 'nowrap'
-              }}>
+          {/* BACK FACE – Reference Back Badge Design (Flipped smoothly on hover) */}
+          <div className="td-flip-face td-flip-back">
+            {/* Lanyard slot */}
+            <div className="td-lanyard-slot" />
+
+            {/* Name & Role Pill */}
+            <div style={{ marginTop: '14px', textAlign: 'center', width: '100%' }}>
+              <div
+                style={{
+                  fontSize: '15px',
+                  fontWeight: 700,
+                  color: '#FFFFFF',
+                  lineHeight: 1.25,
+                  marginBottom: '8px',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {empName}
+              </div>
+              <div
+                style={{
+                  display: 'inline-block',
+                  padding: '4px 12px',
+                  borderRadius: '999px',
+                  background: 'rgba(255, 255, 255, 0.2)',
+                  color: '#FFFFFF',
+                  fontSize: '10.5px',
+                  fontWeight: 600,
+                  maxWidth: '100%',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
                 {tagStyle.label}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Bottom Section (Projects Count & KPI Metrics) */}
-        {!canViewDetailedProfile ? (
-          <div style={{
-            borderTop: '1px solid #F1F5F9',
-            paddingTop: '12px',
-            marginTop: 'auto',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '8px'
-          }}>
-            {/* Left: Projects */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexShrink: 0 }}>
-              <Calendar size={15} color="#64748B" />
-              <div>
-                <div style={{ fontSize: '10px', color: '#94A3B8', fontWeight: 500, lineHeight: 1.2 }}>Projects</div>
-                <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A', lineHeight: 1.2 }}>{projectsCount}</div>
               </div>
             </div>
 
-            {/* Right: Status */}
-            <div>
-              <div style={{ fontSize: '10px', color: '#94A3B8', fontWeight: 500, textAlign: 'right', marginBottom: '2px', lineHeight: 1.2 }}>Status</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                <span style={{
-                  width: '7px',
-                  height: '7px',
-                  borderRadius: '50%',
-                  background: empStatus.color
-                }} />
-                <span style={{ fontSize: '12px', fontWeight: 600, color: '#1E293B' }}>{empStatus.label}</span>
+            {/* Projects & Status Glass Boxes */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%', marginTop: '16px' }}>
+              <div
+                style={{
+                  background: 'rgba(255, 255, 255, 0.16)',
+                  borderRadius: '12px',
+                  padding: '10px 14px',
+                  textAlign: 'left',
+                }}
+              >
+                <div style={{ fontSize: '10.5px', color: 'rgba(255, 255, 255, 0.85)', fontWeight: 500, marginBottom: '2px' }}>
+                  Projects
+                </div>
+                <div style={{ fontSize: '22px', fontWeight: 800, color: '#FFFFFF', lineHeight: 1.1 }}>
+                  {projectsCount}
+                </div>
               </div>
-            </div>
-          </div>
-        ) : (
-          <div style={{
-            borderTop: '1px solid #F1F5F9',
-            paddingTop: '12px',
-            marginTop: 'auto',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '8px'
-          }}>
-            {/* Left Metric: Projects */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexShrink: 0 }}>
-              <Calendar size={15} color="#64748B" />
-              <div>
-                <div style={{ fontSize: '10px', color: '#94A3B8', fontWeight: 500, lineHeight: 1.2 }}>Projects</div>
-                <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A', lineHeight: 1.2 }}>{projectsCount}</div>
-              </div>
-            </div>
 
-            {/* Right Metric: KPI percentage + Progress bar with light track and green fill */}
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-              <div style={{ fontSize: '10px', color: '#94A3B8', fontWeight: 500, lineHeight: 1.2 }}>KPI</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '1px' }}>
-                <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#0F172A', lineHeight: 1.2 }}>{kpiScore}%</span>
-                <div style={{ width: '56px', height: '6px', background: '#F1F5F9', borderRadius: '999px', overflow: 'hidden' }}>
-                  <div style={{ width: `${Math.min(kpiScore, 100)}%`, height: '100%', background: '#10B981', borderRadius: '999px' }} />
+              <div
+                style={{
+                  background: 'rgba(255, 255, 255, 0.16)',
+                  borderRadius: '12px',
+                  padding: '10px 14px',
+                  textAlign: 'left',
+                }}
+              >
+                <div style={{ fontSize: '10.5px', color: 'rgba(255, 255, 255, 0.85)', fontWeight: 500, marginBottom: '4px' }}>
+                  Status
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: empStatus.color, flexShrink: 0 }} />
+                    <span style={{ fontSize: '13px', fontWeight: 700, color: '#FFFFFF' }}>{empStatus.label}</span>
+                  </div>
+                  {canViewDetailedProfile && (
+                    <span style={{ fontSize: '11px', fontWeight: 700, color: '#D1FAE5' }}>
+                      {kpiScore}%
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
+
+            {/* Decorative Barcode Strip */}
+            <div
+              aria-hidden="true"
+              style={{
+                marginTop: 'auto',
+                width: '100%',
+                height: '28px',
+                display: 'flex',
+                alignItems: 'stretch',
+                justifyContent: 'center',
+                gap: '2px',
+                paddingTop: '10px',
+              }}
+            >
+              {barcodeBars.map((w, idx) => (
+                <span
+                  key={idx}
+                  style={{
+                    display: 'inline-block',
+                    width: `${w}px`,
+                    height: '100%',
+                    background: 'rgba(255, 255, 255, 0.92)',
+                    borderRadius: '1px',
+                  }}
+                />
+              ))}
+            </div>
           </div>
-        )}
+        </div>
       </div>
     );
   };
@@ -988,20 +1067,78 @@ const TeamDirectoryPage = () => {
           grid-template-columns: repeat(1, minmax(0, 1fr));
           width: 100%;
         }
-        @media (min-width: 600px) {
+        @media (min-width: 520px) {
           .team-directory-grid-layout {
             grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 20px;
           }
         }
-        @media (min-width: 900px) {
+        @media (min-width: 820px) {
           .team-directory-grid-layout {
             grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 20px;
+          }
+        }
+        @media (min-width: 1120px) {
+          .team-directory-grid-layout {
+            grid-template-columns: repeat(5, minmax(0, 1fr));
           }
         }
         .team-directory-grid-layout.list-view-mode {
           grid-template-columns: 1fr !important;
+        }
+        .td-flip-card {
+          perspective: 1100px;
+          height: 320px;
+          width: 100%;
+        }
+        .td-flip-inner {
+          position: relative;
+          width: 100%;
+          height: 100%;
+          transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+          transform-style: preserve-3d;
+        }
+        .td-flip-card:hover .td-flip-inner {
+          transform: rotateY(180deg);
+        }
+        .td-flip-face {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          border-radius: 18px;
+          overflow: hidden;
+          backface-visibility: hidden;
+          -webkit-backface-visibility: hidden;
+          box-sizing: border-box;
+        }
+        .td-flip-back {
+          transform: rotateY(180deg);
+          background: linear-gradient(180deg, #5B5BF6 0%, #6D3DF5 100%);
+          border: 3px solid rgba(255, 255, 255, 0.16);
+          box-shadow: 0 12px 28px rgba(79, 70, 229, 0.32);
+          padding: 14px 14px 16px;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+        }
+        .td-lanyard-slot {
+          position: relative;
+          z-index: 3;
+          width: 34px;
+          height: 6px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.92);
+          margin: 10px auto 0;
+          box-shadow: inset 0 1px 2px rgba(30, 27, 75, 0.25);
+          flex-shrink: 0;
+        }
+        .td-flip-back .td-lanyard-slot {
+          margin-top: 0;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .td-flip-inner {
+            transition: none;
+          }
         }
       `}</style>
 
