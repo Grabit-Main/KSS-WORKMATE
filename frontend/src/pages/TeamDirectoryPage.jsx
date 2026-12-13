@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Component, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Component, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getUsers } from '../api/users';
 import { getProjects } from '../api/projects';
@@ -12,6 +12,26 @@ import {
 import EmployeeProfileOverview from '../components/profile/EmployeeProfileOverview';
 import EmployeeProfileModal from '../components/profile/EmployeeProfileModal';
 import { getAllAssignedProjectsForEmployee, loadBackendProjects } from '../services/projectAssignmentsService';
+import { useRealtime } from '../realtime/useRealtime';
+
+const readJsonCache = (key, fallback = []) => {
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+const writeJsonCache = (key, value) => {
+  if (typeof window === 'undefined' || !Array.isArray(value)) return;
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {}
+};
 
 class DirectoryErrorBoundary extends Component {
   constructor(props) {
@@ -126,11 +146,22 @@ const TeamDirectoryPage = () => {
   const canViewDetailedProfile = ['TL', 'PM', 'CO', 'CTO', 'CEO'].includes(normalizedUserRole);
   const isDeveloper = ['DEVELOPER', 'DEV', 'TM'].includes(normalizedUserRole);
 
-  const [usersList, setUsersList] = useState([]);
-  const [allProjects, setAllProjects] = useState([]);
-  const [allTasks, setAllTasks] = useState([]);
-  const [allKpiLogs, setAllKpiLogs] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [usersList, setUsersList] = useState(() => {
+    const cached = readJsonCache('cache_td_users', []).filter(u => !isRemovedDemoEmployee(u));
+    if (cached.length === 0) return [];
+    const combined = [...cached];
+    DEFAULT_DIRECTORY_EMPLOYEES.forEach(def => {
+      if (!isRemovedDemoEmployee(def) && !combined.some(u => String(u.id) === String(def.id) || (u.email && u.email.toLowerCase() === def.email?.toLowerCase()) || (u.full_name && u.full_name.toLowerCase() === def.full_name.toLowerCase()))) {
+        combined.push(def);
+      }
+    });
+    return combined.filter(u => !isRemovedDemoEmployee(u));
+  });
+  const [allProjects, setAllProjects] = useState(() => readJsonCache('cache_projects', []));
+  const [allTasks, setAllTasks] = useState(() => readJsonCache('cache_td_tasks', []));
+  const [allKpiLogs, setAllKpiLogs] = useState(() => readJsonCache('cache_td_kpis', []));
+  const [loading, setLoading] = useState(() => readJsonCache('cache_td_users', []).length === 0);
+  const realtimeTimerRef = useRef(null);
 
   const [selectedEmp, setSelectedEmp] = useState(null);
   const [modalEmployee, setModalEmployee] = useState(null);
@@ -154,66 +185,104 @@ const TeamDirectoryPage = () => {
     return () => window.removeEventListener('workmate_projects_updated', handleProjectsSync);
   }, []);
 
-  // Load backend directory data
-  useEffect(() => {
-    let isMounted = true;
-    const loadData = async () => {
+  // Non-blocking parallel loader with instant cache hydration + real-time updates
+  const loadDirectoryData = useCallback((silent = false) => {
+    if (!silent && usersList.length === 0) {
       setLoading(true);
-      try {
-        const [usersData, projectsData, tasksData, kpiData] = await Promise.all([
-          getUsers().catch(() => []),
-          getProjects().catch(() => []),
-          getTasks().catch(() => []),
-          getKPIs().catch(() => []),
-          loadBackendProjects().catch(() => [])
-        ]);
+    }
 
-        if (!isMounted) return;
-
-        let fetchedProjects = Array.isArray(projectsData) ? projectsData : [];
-        if (fetchedProjects.length === 0 && typeof window !== 'undefined') {
-          try {
-            const cached = localStorage.getItem('cache_projects');
-            if (cached) {
-              const parsed = JSON.parse(cached);
-              if (Array.isArray(parsed) && parsed.length > 0) fetchedProjects = parsed;
-            }
-          } catch (e) {}
-        }
-
+    // 1. Load users immediately so cards appear as fast as possible
+    getUsers()
+      .then((usersData) => {
         const fetchedUsers = Array.isArray(usersData) ? usersData.filter(u => !isRemovedDemoEmployee(u)) : [];
-        setAllProjects(fetchedProjects);
-        setAllTasks(Array.isArray(tasksData) ? tasksData : []);
-        setAllKpiLogs(Array.isArray(kpiData) ? kpiData : []);
-
+        if (fetchedUsers.length > 0) writeJsonCache('cache_td_users', fetchedUsers);
         const combined = [...fetchedUsers];
         DEFAULT_DIRECTORY_EMPLOYEES.forEach(def => {
           if (!isRemovedDemoEmployee(def) && !combined.some(u => String(u.id) === String(def.id) || (u.email && u.email.toLowerCase() === def.email?.toLowerCase()) || (u.full_name && u.full_name.toLowerCase() === def.full_name.toLowerCase()))) {
             combined.push(def);
           }
         });
-        setUsersList(combined.filter(u => !isRemovedDemoEmployee(u)));
+        const cleanUsers = combined.filter(u => !isRemovedDemoEmployee(u));
+        setUsersList(cleanUsers);
 
-        // Check query param (?empId=... or ?userId=...) for deep-link selection ONLY if user role is authorized
+        // Deep-link selection (?empId=... or ?userId=...) ONLY if authorized
         if (canViewDetailedProfile) {
           const params = new URLSearchParams(location.search);
           const empId = params.get('empId') || params.get('userId');
           if (empId) {
-            const found = combined.find(u => !isRemovedDemoEmployee(u) && (String(u.id) === String(empId) || String(u.user_id) === String(empId) || u.email === empId));
+            const found = cleanUsers.find(u => String(u.id) === String(empId) || String(u.user_id) === String(empId) || u.email === empId);
             if (found) setSelectedEmp(found);
           }
         }
-      } catch (err) {
-        console.error('Failed to load team directory data:', err);
-        setUsersList(DEFAULT_DIRECTORY_EMPLOYEES.filter(u => !isRemovedDemoEmployee(u)));
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    };
+      })
+      .catch((err) => {
+        console.error('Failed to load team directory users:', err);
+        setUsersList((prev) => prev.length > 0 ? prev : DEFAULT_DIRECTORY_EMPLOYEES.filter(u => !isRemovedDemoEmployee(u)));
+      })
+      .finally(() => {
+        setLoading(false);
+      });
 
-    loadData();
-    return () => { isMounted = false; };
+    // 2. Hydrate projects, tasks, KPIs & backend assignments independently without blocking cards
+    getProjects()
+      .then((projectsData) => {
+        const list = Array.isArray(projectsData) ? projectsData : [];
+        if (list.length > 0) {
+          setAllProjects(list);
+          writeJsonCache('cache_projects', list);
+        }
+      })
+      .catch(() => {});
+
+    getTasks()
+      .then((tasksData) => {
+        const list = Array.isArray(tasksData) ? tasksData : [];
+        setAllTasks(list);
+        writeJsonCache('cache_td_tasks', list);
+      })
+      .catch(() => {});
+
+    getKPIs()
+      .then((kpiData) => {
+        const list = Array.isArray(kpiData) ? kpiData : [];
+        setAllKpiLogs(list);
+        writeJsonCache('cache_td_kpis', list);
+      })
+      .catch(() => {});
+
+    loadBackendProjects()
+      .then(() => setProjectsSyncVersion(v => v + 1))
+      .catch(() => {});
+  }, [location.search, canViewDetailedProfile, usersList.length]);
+
+  useEffect(() => {
+    loadDirectoryData(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.search, canViewDetailedProfile]);
+
+  // Real-time background sync (debounced so bursts don't hammer backend)
+  const scheduleRealtimeRefresh = useCallback(() => {
+    if (realtimeTimerRef.current) clearTimeout(realtimeTimerRef.current);
+    realtimeTimerRef.current = setTimeout(() => {
+      loadDirectoryData(true);
+    }, 300);
+  }, [loadDirectoryData]);
+
+  useEffect(() => () => {
+    if (realtimeTimerRef.current) clearTimeout(realtimeTimerRef.current);
+  }, []);
+
+  useRealtime('user.created', scheduleRealtimeRefresh);
+  useRealtime('user.updated', scheduleRealtimeRefresh);
+  useRealtime('task.created', scheduleRealtimeRefresh);
+  useRealtime('task.status_changed', scheduleRealtimeRefresh);
+  useRealtime('task.reassigned', scheduleRealtimeRefresh);
+  useRealtime('project.created', scheduleRealtimeRefresh);
+  useRealtime('project.updated', scheduleRealtimeRefresh);
+  useRealtime('project.deleted', scheduleRealtimeRefresh);
+  useRealtime('teams.refresh', scheduleRealtimeRefresh);
+  useRealtime('team.created', scheduleRealtimeRefresh);
+  useRealtime('team.updated', scheduleRealtimeRefresh);
 
   // Derived filter options
   const departmentOptions = useMemo(() => {
